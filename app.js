@@ -433,7 +433,7 @@ function route(){
  last=cur;
 }
 addEventListener('scroll',()=>{if(last==='list'&&/^(#list.*)?$/.test(location.hash))window.lastY=scrollY},{passive:true});
-Promise.all(['data/colleges.json','data/backtest.json'].map(u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}))).then(([d,b])=>{
+Promise.all(['data/colleges.json?v=2','data/backtest.json?v=2'].map(u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}))).then(([d,b])=>{
  D=d.schools;HS=d.hs;BT=b;D.forEach(s=>{s.G=s.G||{};s.hay=[s.name,nm(s),...(s.alias||[]),s.city].join(' ').toLowerCase()});
  addEventListener('hashchange',route);route();
 }).catch(()=>app.innerHTML='<p>The college data could not load. Refresh the page to try again.</p>');
