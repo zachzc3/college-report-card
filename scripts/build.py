@@ -1,0 +1,391 @@
+"""Build data/colleges.json from the federal files in raw/ (see README for links).
+
+python scripts/build.py            build the site data
+python scripts/build.py --check    grade every school on 2018 data only, then see who closed
+"""
+import io, json, math, re, subprocess, sys, zipfile
+from pathlib import Path
+import polars as pl
+
+ROOT = Path(__file__).resolve().parent.parent
+RAW = ROOT / "raw"
+sys.stdout.reconfigure(encoding="utf8")
+
+FIPS = {1:"AL",2:"AK",4:"AZ",5:"AR",6:"CA",8:"CO",9:"CT",10:"DE",11:"DC",12:"FL",13:"GA",15:"HI",16:"ID",17:"IL",18:"IN",19:"IA",
+20:"KS",21:"KY",22:"LA",23:"ME",24:"MD",25:"MA",26:"MI",27:"MN",28:"MS",29:"MO",30:"MT",31:"NE",32:"NV",33:"NH",34:"NJ",35:"NM",
+36:"NY",37:"NC",38:"ND",39:"OH",40:"OK",41:"OR",42:"PA",44:"RI",45:"SC",46:"SD",47:"TN",48:"TX",49:"UT",50:"VT",51:"VA",53:"WA",
+54:"WV",55:"WI",56:"WY"}
+NAMES = {"Alabama":"AL","Alaska":"AK","Arizona":"AZ","Arkansas":"AR","California":"CA","Colorado":"CO","Connecticut":"CT","Delaware":"DE",
+"District of Columbia":"DC","Florida":"FL","Georgia":"GA","Hawai'i":"HI","Idaho":"ID","Illinois":"IL","Indiana":"IN","Iowa":"IA","Kansas":"KS",
+"Kentucky":"KY","Louisiana":"LA","Maine":"ME","Maryland":"MD","Massachusetts":"MA","Michigan":"MI","Minnesota":"MN","Mississippi":"MS",
+"Missouri":"MO","Montana":"MT","Nebraska":"NE","Nevada":"NV","New Hampshire":"NH","New Jersey":"NJ","New Mexico":"NM","New York":"NY",
+"North Carolina":"NC","North Dakota":"ND","Ohio":"OH","Oklahoma":"OK","Oregon":"OR","Pennsylvania":"PA","Rhode Island":"RI",
+"South Carolina":"SC","South Dakota":"SD","Tennessee":"TN","Texas":"TX","Utah":"UT","Vermont":"VT","Virginia":"VA","Washington":"WA",
+"West Virginia":"WV","Wisconsin":"WI","Wyoming":"WY"}
+# Football conferences (IPEDS CONFNO1 codes) by level
+POWER = {"102","107","108","130"}
+FBS = POWER | {"372","111","113","119","203","127","134"}
+FCS = {"105","106","110","117","121","123","125","126","128","129","131","132","133","379","112","118","135","137"}
+
+
+def load(name, cols=None):
+    """One IPEDS zip as {unitid: {col: value}} rows; prefers the revised (_rv) file."""
+    with zipfile.ZipFile(RAW / f"{name}.zip") as z:
+        csvs = [n for n in z.namelist() if n.lower().endswith(".csv")]
+        pick = next((n for n in csvs if "_rv" in n.lower()), csvs[0])
+        df = pl.read_csv(io.BytesIO(z.read(pick)), encoding="utf8-lossy", infer_schema_length=0)
+    df = df.rename({c: c.strip().lstrip("\ufeff").strip('"') for c in df.columns})
+    if cols:
+        df = df.select([c for c in ["UNITID"] + cols if c in df.columns])
+    return df.with_columns(pl.all().str.strip_chars())
+
+
+def table(name, cols):
+    return {r["UNITID"]: r for r in load(name, cols).to_dicts()}
+
+
+def num(row, col, neg=False):
+    """A number, or None when missing. IPEDS uses blanks, '.', and -1/-2 codes."""
+    v = (row or {}).get(col)
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return v if neg or v >= 0 else None
+
+
+def div(a, b):
+    return a / b if a is not None and b else None
+
+
+def change(new, old, floor=1):
+    return new / old - 1 if new is not None and old and old >= floor else None
+
+
+def scale(x, pts):
+    """Straight lines between (value, score) points."""
+    if x is None:
+        return None
+    if x <= pts[0][0]:
+        return pts[0][1]
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        if x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    return pts[-1][1]
+
+
+def blend(parts, need=0.5):
+    """Weighted average of what is known; None if under `need` of the weight is known."""
+    known = [(s, w) for s, w in parts if s is not None]
+    total = sum(w for _, w in parts)
+    if sum(w for _, w in known) < need * total:
+        return None
+    return sum(s * w for s, w in known) / sum(w for _, w in known)
+
+
+# ---------- the grading rules ----------
+def money_parts(d):
+    e = d.get("endowPer")
+    return {
+        "endow": scale(math.log10(max(e, 100)) if e is not None else None, [(3, 0), (4, 30), (4.7, 60), (5.3, 85), (5.7, 100)]),
+        "margin": scale(d.get("margin"), [(-.12, 0), (0, 45), (.05, 70), (.15, 100)]),
+        "tuition": scale(d.get("tuitionDep"), [(.2, 100), (.5, 60), (.9, 0)]),
+    }
+
+
+def demand_parts(d):
+    return {
+        "trend": scale(d.get("ugChange"), [(-.35, 0), (0, 60), (.2, 100)]),
+        "apps": scale(d.get("appsChange"), [(-.35, 0), (0, 45), (.6, 100)]),
+        "admit": scale(d.get("admit"), [(.1, 100), (.4, 75), (.7, 45), (1, 15)]),
+    }
+
+
+def grade(d):
+    m, q = money_parts(d), demand_parts(d)
+    money = blend([(m["endow"], 45), (m["margin"], 30), (m["tuition"], 25)])
+    demand = blend([(q["trend"], 45), (q["apps"], 20), (q["admit"], 35)], .4)
+    supply = scale(d.get("outlook"), [(-.2, 0), (0, 70), (.08, 100)])
+    fte = d.get("fte")
+    size = scale(math.log10(fte) if fte else None, [(2.6, 0), (3, 30), (3.5, 60), (4, 88), (4.4, 100)])
+    return money, demand, supply, size, blend([(money, 40), (demand, 30), (supply, 10), (size, 20)], .55)
+
+
+def academics(d):
+    sat = scale(d.get("sat"), [(900, 10), (1100, 35), (1300, 65), (1450, 88), (1540, 100)])
+    adm = scale(d.get("admit"), [(.05, 100), (.2, 88), (.5, 55), (.8, 30), (1, 15)])
+    entry = blend([(sat, 60), (adm, 40)], .4)
+    return blend([
+        (scale(d.get("grad"), [(.2, 0), (.5, 35), (.7, 62), (.85, 84), (.95, 100)]), 35),
+        (entry, 30),
+        (scale(d.get("retention"), [(.5, 0), (.75, 40), (.9, 75), (.98, 100)]), 15),
+        (scale(d.get("earn"), [(30000, 0), (50000, 40), (70000, 70), (95000, 100)]), 12),
+        (scale(d.get("ratio"), [(5, 100), (10, 75), (16, 45), (25, 10)]), 8),
+    ], .6)
+
+
+def campus(d):
+    sport = {"p": 100, "f": 75, "s": 55, "1": 50, "2": 30, "3": 30, "0": 0}[d.get("sport", "0")]
+    return blend([
+        (scale(d.get("dorm"), [(0, 0), (.25, 45), (.5, 75), (.9, 100)]), 20),
+        (scale(d.get("retention"), [(.5, 0), (.75, 40), (.9, 75), (.98, 100)]), 25),
+        (scale(d.get("away"), [(0, 0), (.25, 40), (.5, 75), (.8, 100)]), 15),
+        (scale(d.get("yield"), [(.08, 0), (.2, 40), (.4, 75), (.65, 100)]), 10),
+        (scale(d.get("ftShare"), [(.4, 0), (.8, 60), (1, 100)]), 5),
+        (sport, 25),
+    ], .7)
+
+
+# ---------- inputs ----------
+def wiche():
+    """High school graduates by state, class of 2025 / 2030 / 2035 / 2041 (percentages worked out here)."""
+    txt = subprocess.run(["pdftotext", "-layout", str(RAW / "wiche.pdf"), "-"], capture_output=True).stdout.decode("utf8", "replace").replace("\u2019", "'")
+    out = {}
+    for line in txt.splitlines():
+        m = re.match(r"\s*([A-Z][A-Za-z' ]+?)\s{2,}([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)(\s|$)", line)
+        if m and m[1] in NAMES and NAMES[m[1]] not in out:
+            out[NAMES[m[1]]] = [int(m[i].replace(",", "")) for i in range(2, 7)]
+    assert len(out) == 51, sorted(set(NAMES.values()) - set(out))
+    return out
+
+
+def home_states(name):
+    out = {}
+    for r in load(name, ["EFCSTATE", "EFRES01"]).to_dicts():
+        n = num(r, "EFRES01")
+        if n:
+            out.setdefault(r["UNITID"], {})[int(r["EFCSTATE"])] = int(n)
+    return out
+
+
+def outlook(homes, hs, st, a=1, b=3):
+    """Change in high school graduates in the states a school's freshmen come from, weighted by where they come from."""
+    us = {FIPS[k]: v for k, v in (homes or {}).items() if k in FIPS}
+    if sum(us.values()) < 10:
+        us = {st: 1}
+    return sum(n * (hs[s][b] / hs[s][a] - 1) for s, n in us.items()) / sum(us.values())
+
+
+def enrollment(name):
+    out = {}
+    for r in load(name, ["EFALEVEL", "EFTOTLT", "EFNRALT", "EFHISPT", "EFAIANT", "EFASIAT", "EFBKAAT", "EFNHPIT", "EFWHITT", "EF2MORT", "EFUNKNT"]).to_dicts():
+        out.setdefault(r["UNITID"], {})[r["EFALEVEL"]] = r
+    return out
+
+
+def level(ef, u, lev, col="EFTOTLT"):
+    return num(ef.get(u, {}).get(lev), col)
+
+
+def finance(pub, priv):
+    """{unitid: (endowment, revenue, expenses, net tuition)}"""
+    out = {}
+    for u, r in table(pub, ["F1H02", "F1D01", "F1D02", "F1B01"]).items():
+        out[u] = (num(r, "F1H02"), num(r, "F1D01", True), num(r, "F1D02"), num(r, "F1B01"))
+    for u, r in table(priv, ["F2H02", "F2B01", "F2B02", "F2D01"]).items():
+        out[u] = (num(r, "F2H02"), num(r, "F2B01", True), num(r, "F2B02"), num(r, "F2D01"))
+    return out
+
+
+def add_money(d, years, u, fte):
+    f = years[0].get(u)
+    if not f or not fte:
+        return
+    d["endow"] = f[0]
+    d["endowPer"] = div(f[0], fte)
+    rows = [y[u] for y in years if u in y and y[u][1] is not None and y[u][2]]
+    if rows:
+        rev, exp = sum(r[1] for r in rows), sum(r[2] for r in rows)
+        d["margin"] = (rev - exp) / rev if rev > 0 else -1
+    d["tuitionDep"] = div(f[3], f[2])
+
+
+def eligible(h):
+    return h["ICLEVEL"] == "1" and h["CONTROL"] in "12" and h["UGOFFER"] == "1" and h["DEGGRANT"] == "1" and h["STABBR"] in FIPS.values() and h["INSTCAT"] == "2"
+
+
+HD = ["INSTNM", "IALIAS", "CITY", "STABBR", "WEBADDR", "ICLEVEL", "CONTROL", "UGOFFER", "DEGGRANT", "HBCU", "LONGITUD", "LATITUDE", "CLOSEDAT", "CYACTIVE", "NEWID", "INSTCAT"]
+
+
+def check():
+    """Backtest: the resilience score on 2018 data, against which schools are gone from the 2025 federal list."""
+    hs = wiche()
+    a, b = enrollment("EF2018A"), enrollment("EF2013A")
+    fin, adm, homes = [finance("F1718_F1A", "F1718_F2")], table("ADM2018", ["APPLCN", "ADMSSN"]), home_states("EF2018C")
+    then, now = table("HD2024", HD), table("HD2025", HD)
+    names = json.loads((ROOT / "scripts" / "announced.json").read_text(encoding="utf8"))
+    announced = {s["id"] for s in names}
+    rows = []
+    hd18 = then  # 2024 directory still lists schools that closed after 2023; earlier closures need the 2018 list
+    if (RAW / "HD2018.zip").exists():
+        hd18 = table("HD2018", HD)
+    for u, h in hd18.items():
+        ug = level(a, u, "2")
+        if not eligible(h) or not ug or ug < 100 or not level(a, u, "4"):
+            continue
+        fte = (level(a, u, "21") or 0) + (level(a, u, "41") or 0) / 3
+        d = {"fte": fte, "ugChange": change(ug, level(b, u, "2"), 50), "admit": div(num(adm.get(u), "ADMSSN"), num(adm.get(u), "APPLCN")),
+             "outlook": outlook(homes.get(u), hs, h["STABBR"])}
+        add_money(d, fin, u, fte)
+        res = grade(d)[4]
+        gone = u not in now or now[u]["CYACTIVE"] != "1" or u in announced
+        if res is not None:
+            rows.append((res, gone, h["INSTNM"], h["CONTROL"]))
+    out = {}
+    for lab, keep in (("private", "2"), ("public", "1")):
+        rr = [r for r in rows if r[3] == keep]
+        print(f"\n{lab}: {len(rr)} schools, {sum(r[1] for r in rr)} closed, merged or closing")
+        out[lab] = []
+        for lo, hi in ((0, 40), (40, 55), (55, 101)):
+            g = [r for r in rr if lo <= r[0] < hi]
+            n = sum(r[1] for r in g)
+            out[lab].append([lo, hi, len(g), n])
+            print(f"  score {lo}-{hi}: {n} of {len(g)} gone ({100 * n / max(1, len(g)):.0f}%)")
+        w = sorted(r for r in rr if r[1])
+        print("  highest-scoring that still closed or merged:", [(round(r[0]), r[2]) for r in w[-6:]])
+    p = [r for r in rows if r[3] == "2"]
+    g, k = [r[0] for r in p if r[1]], [r[0] for r in p if not r[1]]
+    auc = sum((x < y) + .5 * (x == y) for x in g for y in k) / (len(g) * len(k))
+    print(f"\nA closed private school scored below a surviving one {auc:.0%} of the time (50% = coin flip)")
+    out["auc"] = round(auc, 3)
+    (ROOT / "data" / "backtest.json").write_text(json.dumps(out))
+
+
+def build():
+    hs = wiche()
+    hd, hd25 = table("HD2024", HD), table("HD2025", HD)
+    ef, ef18, ef13, ef23 = (enrollment(f"EF{y}A") for y in (2024, 2018, 2013, 2023))
+    homes = home_states("EF2024C")
+    adm = table("ADM2024", ["APPLCN", "ADMSSN", "ENRLT", "SATVR50", "SATMT50"])
+    adm18 = table("ADM2018", ["APPLCN"])
+    efd, drv = table("EF2024D", ["RET_PCF", "STUFACR"]), table("DRVEF2024", ["FTE", "PCUDEEXC"])
+    gr = table("DRVGR2024", ["GBA6RTT", "PGBA6RT"])
+    sfa = table("SFA2324", ["UPGRNTP", "UAGRNTP", "UFLOANP", "IGRNT_P", "IGRNT_A"])
+    cost = table("COST1_2024", ["ROOMCAP", "TUITION2", "FEE2", "TUITION3", "FEE3"])
+    cost2 = table("COST2_2024", ["NPIST2", "NPGRN2", "NPIS412", "NPIS452", "NPT412", "NPT452"])
+    ic = table("IC2025", ["SPORT1", "CONFNO1", "ASSOC1", "ASSOC2"])
+    ic24 = table("IC2024", ["SPORT1", "CONFNO1", "ASSOC1"])
+    flags = table("FLAGS2024", ["PRCH_F", "IDX_F"])
+    fin = [finance("F2324_F1A", "F2324_F2"), finance("F2223_F1A", "F2223_F2")]
+    announced = {s["id"]: s for s in json.loads((ROOT / "scripts" / "announced.json").read_text(encoding="utf8"))}
+    with zipfile.ZipFile(RAW / "Most-Recent-Cohorts-Institution_11022026.zip") as z:
+        sc = pl.read_csv(io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith(".csv")))), infer_schema_length=0,
+                         columns=["UNITID", "MD_EARN_WNE_P10", "GRAD_DEBT_MDN"], encoding="utf8-lossy")
+    sc = {r["UNITID"]: r for r in sc.to_dicts()}
+    fte = {u: num(r, "FTE") or 0 for u, r in drv.items()}
+    covered = dict(fte)  # students covered by each finance report: a main campus may report for its branches
+    for u, r in flags.items():
+        if r["PRCH_F"] == "2" and r["IDX_F"] in covered:
+            covered[r["IDX_F"]] += fte.get(u, 0)
+
+    out, races = [], ["EFWHITT", "EFHISPT", "EFBKAAT", "EFASIAT", "EF2MORT", "EFAIANT", "EFNHPIT", "EFNRALT", "EFUNKNT"]
+    for u, h in hd.items():
+        ug, first = level(ef, u, "2"), level(ef, u, "4")
+        if not eligible(h) or not ug or ug < 100 or not first or first < 10:
+            continue
+        a, c, i, st = adm.get(u), cost.get(u), ic.get(u) or ic24.get(u) or {}, h["STABBR"]
+        apps, admitted, enrolled = (num(a, k) for k in ("APPLCN", "ADMSSN", "ENRLT"))
+        ho = homes.get(u, {})
+        tot = sum(v for k, v in ho.items() if k in FIPS or k in (57, 60, 64, 66, 68, 69, 70, 72, 78, 90, 98))
+        known = tot - ho.get(57, 0) - ho.get(98, 0)
+        me = next(k for k, v in FIPS.items() if v == st)
+        conf = i.get("CONFNO1") if i.get("SPORT1") == "1" else None
+        sport = "p" if conf in POWER or (conf == "113" and "Notre Dame" in h["INSTNM"]) else "f" if conf in FBS else "s" if conf in FCS else "3" if i.get("ASSOC1") == "1" else "0"
+        sat = [num(a, "SATVR50"), num(a, "SATMT50")]
+        pc = lambda t, k: div(num(t.get(u), k), 100)
+        d = dict(
+            fte=fte.get(u) or None, ug=ug, total=level(ef, u, "1"), first=first,
+            ugChange=change(ug, level(ef18, u, "2"), 50), apps=apps, appsChange=change(apps, num(adm18.get(u), "APPLCN"), 50),
+            admit=div(admitted, apps), sat=sum(sat) if None not in sat else None,
+            grad=pc(gr, "GBA6RTT"), pellGrad=pc(gr, "PGBA6RT"), retention=pc(efd, "RET_PCF"), ratio=num(efd.get(u), "STUFACR"),
+            earn=num(sc.get(u), "MD_EARN_WNE_P10"), debt=num(sc.get(u), "GRAD_DEBT_MDN"),
+            dorm=min(1, (num(c, "ROOMCAP") or 0) / ug) if c else None, ftShare=div(level(ef, u, "22"), ug), sport=sport,
+            inState=div(ho.get(me, 0), known) if known >= 10 else None,
+            foreign=div(ho.get(90, 0), known) if known >= 10 else None,
+            intl=div(level(ef, u, "1", "EFNRALT"), level(ef, u, "1")),
+            outlook=outlook(ho, hs, st), pell=pc(sfa, "UPGRNTP"), grant=pc(sfa, "UAGRNTP"), loans=pc(sfa, "UFLOANP"),
+            instGrant=num(sfa.get(u), "IGRNT_A"), instGrantPct=pc(sfa, "IGRNT_P"),
+            net=num(cost2.get(u), "NPGRN2" if h["CONTROL"] == "2" else "NPIST2"),
+            netLow=num(cost2.get(u), "NPT412" if h["CONTROL"] == "2" else "NPIS412"),
+            netHigh=num(cost2.get(u), "NPT452" if h["CONTROL"] == "2" else "NPIS452"),
+        )
+        d["yield"] = div(enrolled, admitted)
+        d["away"] = 1 - d["inState"] if d["inState"] is not None else None
+        for k, t in (("tuitIn", 2), ("tuitOut", 3)):
+            v = num(c, f"TUITION{t}")
+            d[k] = v + (num(c, f"FEE{t}") or 0) if v is not None else None
+        branch = flags.get(u, {}).get("PRCH_F") == "2"
+        online = (num(drv.get(u), "PCUDEEXC") or 0) >= 80  # share of undergraduates who only study online
+        federal = h["INSTNM"].startswith("United States") and "Academy" in h["INSTNM"]  # paid for by Congress
+        if not branch and not federal:
+            add_money(d, fin, u, covered.get(u))
+        money, demand, supply, size, res = grade(d)
+        # A branch campus has no books of its own, so it can't be given an overall grade honestly from money.
+        new = hd25.get(u)
+        gone = announced.get(u)
+        if not gone and (new is None or new["CYACTIVE"] != "1"):
+            gone = {"note": "No longer listed as an active school in the federal directory for 2025-26 (closed, merged or changed its ID)."}
+        out.append(dict(
+            id=int(u), name=h["INSTNM"], alias=[x.strip() for x in re.split(r"[|;,]", h["IALIAS"] or "") if x.strip() and len(x) < 40][:4],
+            city=h["CITY"], st=st, pub=int(h["CONTROL"] == "1"), hbcu=int(h["HBCU"] == "1"),
+            lat=round(float(h["LATITUDE"]), 3), lon=round(float(h["LONGITUD"]), 3), web=re.sub(r"^https?://|/$", "", h["WEBADDR"] or ""),
+            branch=int(branch), federal=int(federal), online=int(online), gone=gone and {k: v for k, v in gone.items() if k in ("note", "url")},
+            hist=[level(x, u, "2") for x in (ef13, ef18, ef23, ef)],
+            race=[int(level(ef, u, "2", k) or 0) for k in races],
+            homes=sorted(([FIPS[k], v] for k, v in ho.items() if k in FIPS), key=lambda x: -x[1]),
+            homeKnown=known, **d, S=dict(academics=academics(d) if ug >= 300 else None, campus=campus(d) if ug >= 300 and not online else None, money=money, demand=demand, supply=supply, size=size, overall=res)))
+
+    # Letter grades are on a curve: each subject is ranked among all graded schools.
+    cuts = [(.97, "A+"), (.90, "A"), (.85, "A-"), (.77, "B+"), (.67, "B"), (.58, "B-"), (.48, "C+"), (.36, "C"), (.26, "C-"), (.18, "D+"), (.10, "D"), (.05, "D-"), (-1, "F")]
+    for k in out[0]["S"]:
+        vals = sorted(s["S"][k] for s in out if s["S"][k] is not None)
+        import bisect
+        for s in out:
+            v = s["S"][k]
+            if v is not None:
+                p = (bisect.bisect_left(vals, v) + bisect.bisect_right(vals, v)) / 2 / len(vals)
+                s.setdefault("G", {})[k] = next(g for c, g in cuts if p >= c)
+    for s in out:
+        s["cat"] = category(s)
+        s["S"] = {k: None if v is None else round(v) for k, v in s["S"].items()}
+        for k, v in list(s.items()):
+            if isinstance(v, float) and k not in ("lat", "lon"):
+                s[k] = round(v, 4) if abs(v) < 20 else round(v)
+            if s[k] is None or s[k] == []:
+                del s[k]
+    out.sort(key=lambda s: s["name"])
+    (ROOT / "data" / "colleges.json").write_text(json.dumps({"hs": hs, "schools": out}, separators=(",", ":"), ensure_ascii=False), encoding="utf8")
+    report(out)
+
+
+ELITE_ACAD, ELITE_CAMPUS, SAFE, WATCH = 80, 75, 55, 40
+
+
+def category(s):
+    S = s["S"]
+    if s["gone"]:
+        return "closing"
+    r = S["overall"]
+    if r is None:
+        return "ungraded"
+    # Elite needs a known test score or admit rate and grad rate, and enough students for the numbers to be steady
+    full = s["grad"] is not None and s["admit"] is not None
+    a = full and s["ug"] >= 300 and (S["academics"] or 0) >= ELITE_ACAD
+    c = full and s["ug"] >= 1000 and (S["campus"] or 0) >= ELITE_CAMPUS
+    if r >= SAFE and (a or c):
+        return "both" if a and c else "academics" if a else "campus"
+    return "solid" if r >= SAFE else "watch" if r >= WATCH else "trouble"
+
+
+def report(out):
+    from collections import Counter
+    print(len(out), "schools;", Counter(s["cat"] for s in out))
+    for c in ("both", "academics", "campus", "solid", "watch", "trouble", "closing", "ungraded"):
+        g = sorted((s for s in out if s["cat"] == c), key=lambda s: -(s["ug"]))
+        print(f"\n{c} ({len(g)}):", "; ".join(f"{s['name']} {s['S']['academics']}/{s['S']['campus']}/{s['S']['overall']}" for s in g[:45]))
+    print("\nelite score, shaky resilience:", [(s["name"], s["S"]) for s in out if s["cat"] in ("watch", "trouble") and max(s["S"]["academics"] or 0, s["S"]["campus"] or 0) >= 75])
+    print("\nmissing:", {k: sum(k not in s for s in out) for k in ("endow", "apps", "grad", "retention", "earn", "dorm", "inState", "pell", "net", "sat", "ugChange", "margin")})
+
+
+if __name__ == "__main__":
+    check() if "--check" in sys.argv else build()
