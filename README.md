@@ -13,6 +13,8 @@ Plain HTML, CSS and JavaScript. Preview: `python -m http.server` in this folder.
 2. `python scripts/build.py` writes `data/colleges.json`.
 3. `python scripts/build.py --check` grades colleges on 2018 data, compares with who has closed, and writes `data/backtest.json`.
 
+`python scripts/sports.py` rewrites `scripts/sports.json` (needs `openpyxl` and the `cfb-cross-era-sim` repo beside this one). Run it before `build.py` when sports data changes.
+
 `scripts/announced.json` is the hand-kept list of announced closures and mergers, each with a source. It is not complete.
 Weights, cutoffs and labels are at the top of `build.py` and in `category()`; keep the "How grading works" page in step with them.
 
@@ -20,15 +22,22 @@ Weights, cutoffs and labels are at the top of `build.py` and in `category()`; ke
 
 - [IPEDS complete data files](https://nces.ed.gov/ipeds/), NCES. 2024 files come from `https://nces.ed.gov/ipeds/complete-data-files/NAME.zip`:
   HD2024, HD2025, IC2024, IC2025, EF2024A, EF2024C, EF2024D, ADM2024, F2324_F1A, F2324_F2, SFA2324, COST1_2024, COST2_2024, DRVEF2024, DRVGR2024, FLAGS2024.
-  Older ones from `https://nces.ed.gov/ipeds/datacenter/data/NAME.zip`: HD2018, EF2013A, EF2018A, EF2018C, EF2023A, ADM2018, F1718_F1A, F1718_F2, F2223_F1A, F2223_F2.
+  Older ones from `https://nces.ed.gov/ipeds/datacenter/data/NAME.zip`: HD2018, EF2013A, EF2018A, EF2018C, EF2023A, ADM2018 to ADM2023, F1718_F1A, F1718_F2, F2223_F1A, F2223_F2.
 - [College Scorecard](https://collegescorecard.ed.gov/data/), most recent institution file (Nov 2, 2026): earnings, and share of graduates working five years out.
 - [WICHE, Knocking at the College Door, 11th edition (2024)](https://www.wiche.edu/knocking/): high school graduates by state (saved as `raw/wiche.pdf`).
 - [BestColleges closure list](https://www.bestcolleges.com/research/closed-colleges-list-statistics-major-closures/) and the links in `announced.json`.
 - State shapes: [us-atlas](https://github.com/topojson/us-atlas), drawn with d3-geo. College icons: Google's favicon service.
 
+- [Equity in Athletics](https://ope.ed.gov/athletics/), U.S. Department of Education, 2024-25 file saved as `raw/EADA2425.zip`: football and men's basketball revenue.
+- [College Transitions, Greek life](https://www.collegetransitions.com/dataverse/greek-life) (November 2025), from Common Data Set forms: `scripts/greek.json`, percent of men and of women by IPEDS ID (`null` = not reported). The grade averages the two.
+- Football crowds: home games in 2025 and 2026 from [CFB Cross-Era Sim](https://github.com/zachzc3/cfb-cross-era-sim) (CollegeFootballData and Wikipedia).
+
 ## Known limits
 
-- No national data measures student life; that grade is built from proxies.
+- Student life is the best two of: big-time men's football or basketball (revenue and football crowds), Greek life, dorm space. Plus out-of-region freshmen, applicant growth and applicant count.
+- Greek life is known for about 330 colleges. The rest are graded on the other two tests and may come out too low.
+- Nobody publishes applicants by home state, so freshmen stand in for them.
+- Basketball counts by revenue only. Reported sports revenue can include support from the college itself.
 - Federal data does not separate need-based from merit aid.
 - Branch campuses that report money with a main campus get no money grade.
 - 2024 IPEDS files are provisional.

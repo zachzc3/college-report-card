@@ -22,10 +22,8 @@ NAMES = {"Alabama":"AL","Alaska":"AK","Arizona":"AZ","Arkansas":"AR","California
 "North Carolina":"NC","North Dakota":"ND","Ohio":"OH","Oklahoma":"OK","Oregon":"OR","Pennsylvania":"PA","Rhode Island":"RI",
 "South Carolina":"SC","South Dakota":"SD","Tennessee":"TN","Texas":"TX","Utah":"UT","Vermont":"VT","Virginia":"VA","Washington":"WA",
 "West Virginia":"WV","Wisconsin":"WI","Wyoming":"WY"}
-# Football conferences (IPEDS CONFNO1 codes) by level
-POWER = {"102","107","108","130"}
-FBS = POWER | {"372","111","113","119","203","127","134"}
-FCS = {"105","106","110","117","121","123","125","126","128","129","131","132","133","379","112","118","135","137"}
+REGION = {s: r for r, ss in {"Northeast": "CT ME MA NH RI VT NJ NY PA", "Midwest": "IL IN MI OH WI IA KS MN MO NE ND SD",
+          "South": "DE DC FL GA MD NC SC VA WV AL KY MS TN AR LA OK TX", "West": "AZ CO ID MT NV NM UT WY AK CA HI OR WA"}.items() for s in ss.split()}
 
 
 def load(name, cols=None):
@@ -125,16 +123,24 @@ def academics(d):
     ], .55)
 
 
+def big_sports(d):
+    """Men's football and men's basketball only, by the money they bring in and (football) the crowds."""
+    fb = blend([(scale(d.get("fbRev"), [(15e6, 0), (50e6, 50), (100e6, 85), (150e6, 100)]), 50),
+                (scale(d.get("crowd"), [(15e3, 0), (35e3, 40), (60e3, 75), (90e3, 100)]), 50)], .5) or 0
+    bb = scale(d.get("bbRev") or 0, [(5e6, 0), (15e6, 55), (25e6, 80), (40e6, 100)])
+    return .85 * max(fb, bb) + .15 * min(fb, bb)
+
+
 def campus(d):
-    sport = {"p": 100, "f": 75, "s": 55, "1": 50, "2": 30, "3": 30, "0": 0}[d.get("sport", "0")]
+    """A school's best two of three tests, plus signs that applicants want it. One strength alone is not enough."""
+    tests = [big_sports(d), scale(d.get("greek"), [(0, 0), (.08, 30), (.2, 75), (.35, 100)]), scale(d.get("dorm"), [(0, 0), (.2, 40), (.4, 75), (.7, 100)])]
+    best = sorted((t for t in tests if t is not None), reverse=True)[:2]
     return blend([
-        (scale(d.get("dorm"), [(0, 0), (.25, 45), (.5, 75), (.9, 100)]), 20),
-        (scale(d.get("retention"), [(.5, 0), (.75, 40), (.9, 75), (.98, 100)]), 25),
-        (scale(d.get("away"), [(0, 0), (.25, 40), (.5, 75), (.8, 100)]), 15),
-        (scale(d.get("yield"), [(.08, 0), (.2, 40), (.4, 75), (.65, 100)]), 10),
-        (scale(d.get("ftShare"), [(.4, 0), (.8, 60), (1, 100)]), 5),
-        (sport, 25),
-    ], .7)
+        (sum(best) / 2 if len(best) == 2 else None, 65),
+        (scale(d.get("beyond"), [(0, 0), (.1, 30), (.3, 70), (.6, 100)]), 12),  # freshmen from outside its region
+        (scale(d.get("appsYoy"), [(-.05, 0), (0, 35), (.05, 70), (.1, 100)]), 12),
+        (scale(math.log10(d["apps"]) if d.get("apps") else None, [(3.3, 0), (4, 40), (4.5, 75), (4.8, 100)]), 11),
+    ], .65)
 
 
 # ---------- inputs ----------
@@ -259,6 +265,9 @@ def build():
     homes = home_states("EF2024C")
     adm = table("ADM2024", ["APPLCN", "ADMSSN", "ENRLT", "SATVR50", "SATMT50"])
     adm18 = table("ADM2018", ["APPLCN"])
+    years = {y: table(f"ADM{y}", ["APPLCN"]) for y in range(2018, 2025)}
+    sports = json.loads((ROOT / "scripts" / "sports.json").read_text())
+    greek = json.loads((ROOT / "scripts" / "greek.json").read_text())
     efd, drv = table("EF2024D", ["RET_PCF", "STUFACR"]), table("DRVEF2024", ["FTE", "PCUDEEXC"])
     gr = table("DRVGR2024", ["GBA6RTT", "PGBA6RT"])
     sfa = table("SFA2324", ["UPGRNTP", "UAGRNTP", "UFLOANP", "IGRNT_P", "IGRNT_A"])
@@ -290,8 +299,6 @@ def build():
         tot = sum(v for k, v in ho.items() if k in FIPS or k in (57, 60, 64, 66, 68, 69, 70, 72, 78, 90, 98))
         known = tot - ho.get(57, 0) - ho.get(98, 0)
         me = next(k for k, v in FIPS.items() if v == st)
-        conf = i.get("CONFNO1") if i.get("SPORT1") == "1" else None
-        sport = "p" if conf in POWER or (conf == "113" and "Notre Dame" in h["INSTNM"]) else "f" if conf in FBS else "s" if conf in FCS else "3" if i.get("ASSOC1") == "1" else "0"
         sat = [num(a, "SATVR50"), num(a, "SATMT50")]
         pc = lambda t, k: div(num(t.get(u), k), 100)
         d = dict(
@@ -300,7 +307,7 @@ def build():
             admit=div(admitted, apps), sat=sum(sat) if None not in sat else None,
             grad=pc(gr, "GBA6RTT"), pellGrad=pc(gr, "PGBA6RT"), retention=pc(efd, "RET_PCF"), ratio=num(efd.get(u), "STUFACR"),
             earn=num(sc.get(u), "MD_EARN_WNE_P10"), debt=num(sc.get(u), "GRAD_DEBT_MDN"),
-            dorm=min(1, (num(c, "ROOMCAP") or 0) / ug) if c else None, ftShare=div(level(ef, u, "22"), ug), sport=sport,
+            dorm=min(1, (num(c, "ROOMCAP") or 0) / ug) if c else None,
             inState=div(ho.get(me, 0), known) if known >= 10 else None,
             foreign=div(ho.get(90, 0), known) if known >= 10 else None,
             intl=div(level(ef, u, "1", "EFNRALT"), level(ef, u, "1")),
@@ -310,13 +317,20 @@ def build():
             netLow=num(cost2.get(u), "NPT412" if h["CONTROL"] == "2" else "NPIS412"),
             netHigh=num(cost2.get(u), "NPT452" if h["CONTROL"] == "2" else "NPIS452"),
         )
+        d["appHist"] = [num(years[y].get(u), "APPLCN") for y in years]
+        d["appsYoy"] = (d["appHist"][6] / d["appHist"][3]) ** (1 / 3) - 1 if d["appHist"][6] and (d["appHist"][3] or 0) >= 50 else None  # 2021 to 2024
+        us = {FIPS[k]: v for k, v in ho.items() if k in FIPS}
+        d["beyond"] = 1 - sum(v for s, v in us.items() if REGION[s] == REGION[st]) / sum(us.values()) if sum(us.values()) >= 10 else None
+        d["region"] = REGION[st]
+        sp, gk = sports.get(u, {}), [x for x in greek.get(u) or [] if x is not None]
+        d["fbRev"], d["bbRev"], d["crowd"] = sp.get("fb") or None, sp.get("bb") or None, sp.get("crowd")
+        d["greek"] = sum(gk) / len(gk) / 100 if gk else None
         w, x = num(sc.get(u), "COUNT_WNE_5YR"), num(sc.get(u), "COUNT_NWNE_5YR")
         d["earn5"], d["work"] = num(sc.get(u), "MD_EARN_WNE_5YR"), div(w, w + x) if w is not None and x is not None else None
         nofed = d["pell"] == 0 and d["loans"] == 0  # takes no federal student aid, so 0% says nothing about need
         if nofed:
             d["pell"] = d["loans"] = None
         d["yield"] = div(enrolled, admitted)
-        d["away"] = 1 - d["inState"] if d["inState"] is not None else None
         for k, t in (("tuitIn", 2), ("tuitOut", 3)):
             v = num(c, f"TUITION{t}")
             d[k] = v + (num(c, f"FEE{t}") or 0) if v is not None else None
@@ -364,7 +378,7 @@ def build():
     report(out)
 
 
-ELITE_ACAD, ELITE_CAMPUS, SAFE, WATCH = 78, 75, 55, 40
+ELITE_ACAD, ELITE_CAMPUS, SAFE, WATCH = 78, 78, 55, 40
 
 
 def category(s):
@@ -376,8 +390,8 @@ def category(s):
         return "ungraded"
     # Elite needs a known test score or admit rate and grad rate, and enough students for the numbers to be steady
     full = s["grad"] is not None and s["admit"] is not None
-    a = full and s["ug"] >= 300 and (S["academics"] or 0) >= ELITE_ACAD
-    c = full and s["ug"] >= 1000 and (S["campus"] or 0) >= ELITE_CAMPUS
+    a = full and s["ug"] >= 300 and round(S["academics"] or 0) >= ELITE_ACAD
+    c = full and s["ug"] >= 1000 and round(S["campus"] or 0) >= ELITE_CAMPUS
     if r >= SAFE and (a or c):
         return "both" if a and c else "academics" if a else "campus"
     return "solid" if r >= SAFE else "watch" if r >= WATCH else "trouble"
