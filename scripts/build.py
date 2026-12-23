@@ -267,6 +267,7 @@ def build():
     adm18 = table("ADM2018", ["APPLCN"])
     years = {y: table(f"ADM{y}", ["APPLCN"]) for y in range(2018, 2025)}
     sports = json.loads((ROOT / "scripts" / "sports.json").read_text())
+    newer = {s.pop("id"): s for s in json.loads((ROOT / "scripts" / "newer.json").read_text(encoding="utf8"))}
     greek = json.loads((ROOT / "scripts" / "greek.json").read_text())
     efd, drv = table("EF2024D", ["RET_PCF", "STUFACR"]), table("DRVEF2024", ["FTE", "PCUDEEXC"])
     gr = table("DRVGR2024", ["GBA6RTT", "PGBA6RT"])
@@ -322,6 +323,7 @@ def build():
         us = {FIPS[k]: v for k, v in ho.items() if k in FIPS}
         d["beyond"] = 1 - sum(v for s, v in us.items() if REGION[s] == REGION[st]) / sum(us.values()) if sum(us.values()) >= 10 else None
         d["region"] = REGION[st]
+        d["newer"] = newer.get(u)  # the college's own newer figures: shown, never graded
         sp, gk = sports.get(u, {}), [x for x in greek.get(u) or [] if x is not None]
         d["fbRev"], d["bbRev"], d["crowd"] = sp.get("fb") or None, sp.get("bb") or None, sp.get("crowd")
         d["greek"] = sum(gk) / len(gk) / 100 if gk else None
