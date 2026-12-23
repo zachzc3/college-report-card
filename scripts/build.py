@@ -116,12 +116,13 @@ def academics(d):
     adm = scale(d.get("admit"), [(.05, 100), (.2, 88), (.5, 55), (.8, 30), (1, 15)])
     entry = blend([(sat, 60), (adm, 40)], .4)
     return blend([
-        (scale(d.get("grad"), [(.2, 0), (.5, 35), (.7, 62), (.85, 84), (.95, 100)]), 35),
-        (entry, 30),
-        (scale(d.get("retention"), [(.5, 0), (.75, 40), (.9, 75), (.98, 100)]), 15),
-        (scale(d.get("earn"), [(30000, 0), (50000, 40), (70000, 70), (95000, 100)]), 12),
-        (scale(d.get("ratio"), [(5, 100), (10, 75), (16, 45), (25, 10)]), 8),
-    ], .6)
+        (scale(d.get("grad"), [(.2, 0), (.5, 35), (.7, 62), (.85, 84), (.95, 100)]), 20),
+        (entry, 25),
+        (scale(d.get("yield"), [(.08, 0), (.2, 40), (.4, 75), (.65, 100)]), 10),
+        (scale(d.get("retention"), [(.5, 0), (.75, 40), (.9, 75), (.98, 100)]), 10),
+        (scale(d.get("earn5"), [(35000, 0), (55000, 40), (75000, 75), (100000, 100)]), 25),  # 5 years after graduating
+        (scale(d.get("work"), [(.75, 0), (.9, 60), (.96, 100)]), 10),  # working, among those not back in school
+    ], .55)
 
 
 def campus(d):
@@ -270,7 +271,7 @@ def build():
     announced = {s["id"]: s for s in json.loads((ROOT / "scripts" / "announced.json").read_text(encoding="utf8"))}
     with zipfile.ZipFile(RAW / "Most-Recent-Cohorts-Institution_11022026.zip") as z:
         sc = pl.read_csv(io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith(".csv")))), infer_schema_length=0,
-                         columns=["UNITID", "MD_EARN_WNE_P10", "GRAD_DEBT_MDN"], encoding="utf8-lossy")
+                         columns=["UNITID", "MD_EARN_WNE_P10", "GRAD_DEBT_MDN", "MD_EARN_WNE_5YR", "COUNT_WNE_5YR", "COUNT_NWNE_5YR"], encoding="utf8-lossy")
     sc = {r["UNITID"]: r for r in sc.to_dicts()}
     fte = {u: num(r, "FTE") or 0 for u, r in drv.items()}
     covered = dict(fte)  # students covered by each finance report: a main campus may report for its branches
@@ -309,6 +310,11 @@ def build():
             netLow=num(cost2.get(u), "NPT412" if h["CONTROL"] == "2" else "NPIS412"),
             netHigh=num(cost2.get(u), "NPT452" if h["CONTROL"] == "2" else "NPIS452"),
         )
+        w, x = num(sc.get(u), "COUNT_WNE_5YR"), num(sc.get(u), "COUNT_NWNE_5YR")
+        d["earn5"], d["work"] = num(sc.get(u), "MD_EARN_WNE_5YR"), div(w, w + x) if w is not None and x is not None else None
+        nofed = d["pell"] == 0 and d["loans"] == 0  # takes no federal student aid, so 0% says nothing about need
+        if nofed:
+            d["pell"] = d["loans"] = None
         d["yield"] = div(enrolled, admitted)
         d["away"] = 1 - d["inState"] if d["inState"] is not None else None
         for k, t in (("tuitIn", 2), ("tuitOut", 3)):
@@ -329,7 +335,7 @@ def build():
             id=int(u), name=h["INSTNM"], alias=[x.strip() for x in re.split(r"[|;,]", h["IALIAS"] or "") if x.strip() and len(x) < 40][:4],
             city=h["CITY"], st=st, pub=int(h["CONTROL"] == "1"), hbcu=int(h["HBCU"] == "1"),
             lat=round(float(h["LATITUDE"]), 3), lon=round(float(h["LONGITUD"]), 3), web=re.sub(r"^https?://|/$", "", h["WEBADDR"] or ""),
-            branch=int(branch), federal=int(federal), online=int(online), gone=gone and {k: v for k, v in gone.items() if k in ("note", "url")},
+            branch=int(branch), federal=int(federal), online=int(online), nofed=int(nofed), gone=gone and {k: v for k, v in gone.items() if k in ("note", "url")},
             hist=[level(x, u, "2") for x in (ef13, ef18, ef23, ef)],
             race=[int(level(ef, u, "2", k) or 0) for k in races],
             homes=sorted(([FIPS[k], v] for k, v in ho.items() if k in FIPS), key=lambda x: -x[1]),
@@ -358,7 +364,7 @@ def build():
     report(out)
 
 
-ELITE_ACAD, ELITE_CAMPUS, SAFE, WATCH = 80, 75, 55, 40
+ELITE_ACAD, ELITE_CAMPUS, SAFE, WATCH = 78, 75, 55, 40
 
 
 def category(s):
