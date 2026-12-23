@@ -386,7 +386,9 @@ def build():
             for k in ("margin", "opMargin", "opRev", "opExp", "tuitRev", "auxRev", "ltDebt", "debtRatio", "tuitionDep"):
                 d.pop(k, None)
         money, demand, supply, size, res = grade(d)
-        # A branch campus has no books of its own, so it can't be given an overall grade honestly from money.
+        # A campus without full books of its own can't be given an honest overall grade.
+        if branch or partial:
+            res = None
         new = hd25.get(u)
         gone = announced.get(u)
         if not gone and (new is None or new["CYACTIVE"] != "1"):

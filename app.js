@@ -13,14 +13,15 @@ const CAT={
  campus:['Elite student life','Protected mainly by campus life, with solid finances and demand.'],
  solid:['Solid','Not elite on either measure, but its money, demand and size put it in decent shape for fewer students.'],
  watch:['Watch list','Some real weak spots. A few bad enrollment years would hurt.'],
- trouble:['Serious trouble','Scores low on the things that matter most when there are fewer students: money, demand and size. A warning sign, not a prediction that it will close.'],
+ trouble:['Elevated risk','Scores low on the things that matter most when there are fewer students: money, demand and size. A warning sign, not a prediction that it will close.'],
  closing:['Closing or merged','Announced or completed closure or merger, or gone from the federal list.'],
- ungraded:['Not graded','Too little data to grade.']};
+ ungraded:['Limited data','Not enough data of its own for an overall grade.']};
 const RACE=['White','Hispanic','Black','Asian','Two or more races','American Indian or Alaska Native','Pacific Islander','International','Not reported'];
 let D,HS,BT,geo,F={q:'',cat:'',st:'',pub:'',sort:'ug',n:60};
 
 // ---------- Scenario stress test ----------
-let SC={domUg:0,intl:0,domGr:0,wiche:false,backfill:true};
+let SC={domUg:0,intl:0,domGr:0,wiche:false,backfill:true},premium=1.5; // premium: what an international student pays, as a multiple of a U.S. student
+const PREMIUMS=[1,1.25,1.5,1.75,2];
 const PRESETS=[
  ['base','Baseline',{domUg:0,intl:0,domGr:0,wiche:false,backfill:true}],
  ['cliff','2035 cliff: fewer high school grads',{domUg:0,intl:0,domGr:0,wiche:true,backfill:true}],
@@ -28,6 +29,16 @@ const PRESETS=[
  ['combo','Combined: 2035 cliff, −10% U.S. undergrad and grad, −40% international',{domUg:-10,intl:-40,domGr:-10,wiche:true,backfill:true}],
  ['ugcrash','Severe: 2035 cliff, −20% U.S. undergrad, −50% international',{domUg:-20,intl:-50,domGr:0,wiche:true,backfill:true}]
 ];
+// A shared link carries the scenario as ?scenario=ug,intl,grad,cliff,backfill,premium. Ignore anything the controls can't show.
+{
+ const v=(new URLSearchParams(location.search).get('scenario')||'').split(',').map(Number),[a,b,c,d,e,p]=v,ok=(x,lo,hi,st)=>Number.isInteger(x)&&x>=lo&&x<=hi&&x%st===0;
+ if(v.length===6&&ok(a,-30,10,1)&&ok(b,-75,20,5)&&ok(c,-30,20,5)&&[0,1].includes(d)&&[0,1].includes(e)&&PREMIUMS.includes(p)){SC={domUg:a,intl:b,domGr:c,wiche:!!d,backfill:!!e};premium=p}
+}
+function saveScenario(){
+ const u=new URL(location.href);
+ if(scOn()||premium!==1.5||!SC.backfill)u.searchParams.set('scenario',[SC.domUg,SC.intl,SC.domGr,+SC.wiche,+SC.backfill,premium].join());else u.searchParams.delete('scenario');
+ history.replaceState(history.state,'',u.href.replace(/%2C/g,','));
+}
 const scOn=()=>SC.domUg!==0||SC.intl!==0||SC.domGr!==0||SC.wiche;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 function scale(x,pts){
@@ -58,7 +69,7 @@ function stress(s){
  const ugPct=ug?ug1/ug-1:0,grPct=gr?gr1/gr-1:0,totPct=tot1/tot-1;
  let opRev1=null,opExp1=null,opM1=null,gap=null,tuitChg=0,auxChg=0,runway=null;
  if(s.opRev&&s.opExp){
-  const w0=ugD+1.5*ugI+grD+1.5*grI,w1=(ugD1+backfilledUg)+1.5*ugI1+grD1+1.5*grI1;
+  const w0=ugD+premium*ugI+grD+premium*grI,w1=(ugD1+backfilledUg)+premium*ugI1+grD1+premium*grI1;
   tuitChg=(s.tuitRev||0)*(w0>0?w1/w0-1:0);
   auxChg=(s.auxRev||0)*ugPct;
   opRev1=Math.max(1,s.opRev+tuitChg+auxChg);
@@ -102,10 +113,11 @@ function activePreset(){
 }
 function scenSummary(){
  if(!scOn())return'';
- let baseTr=0,newTr=0,pushedTr=0,lostEnr=0,downgraded=0;
+ let graded=0,baseTr=0,newTr=0,pushedTr=0,lostEnr=0,downgraded=0;
  const rank={both:5,academics:5,campus:5,solid:4,watch:3,trouble:2,closing:1,ungraded:0};
  for(const s of D){
   if(s.cat==='closing'||s.cat==='ungraded')continue;
+  graded++;
   const r=stress(s);
   if(s.cat==='trouble')baseTr++;
   if(r.cat==='trouble')newTr++;
@@ -114,7 +126,7 @@ function scenSummary(){
   if(rank[r.cat]<rank[s.cat])downgraded++;
  }
  const diff=newTr-baseTr;
- return`<p class="scen-sum"><b>Scenario impact across ${n0(D.length)} colleges:</b> <span class="${diff>0?'scen-hit':'scen-ok'}">${diff>=0?'+':''}${n0(diff)} in serious trouble</span> (${n0(newTr)} total vs. ${n0(baseTr)} baseline${pushedTr?`, ${n0(pushedTr)} newly pushed in`:''}) · ${n0(downgraded)} downgraded · ${n0(lostEnr)} lose enrollment.</p>`;
+ return`<p class="scen-sum"><b>Scenario impact across ${n0(graded)} graded colleges:</b> <span class="${diff>0?'scen-hit':'scen-ok'}">${diff>=0?'+':''}${n0(diff)} at elevated risk</span> (${n0(newTr)} total vs. ${n0(baseTr)} baseline${pushedTr?`, ${n0(pushedTr)} newly pushed in`:''}) · ${n0(downgraded)} downgraded · ${n0(lostEnr)} lose enrollment.</p>`;
 }
 function scenBox(onChange,compact){
  const ap=activePreset();
@@ -129,15 +141,17 @@ function scenBox(onChange,compact){
   <div class="scen-ctrl"><label for="sc-gr"><span>U.S. graduate students</span><b id="sc-gr-v">${SC.domGr>0?'+':''}${SC.domGr}%</b></label><input id="sc-gr" type="range" min="-30" max="20" step="5" value="${SC.domGr}"></div>
  </div>
  <div class="scen-opts">
+  <label>International students pay <select id="sc-prem">${PREMIUMS.map(x=>`<option value="${x}" ${x===premium?'selected':''}>${x}×</option>`).join('')}</select> what U.S. students pay</label>
   <label><input type="checkbox" id="sc-wiche" ${SC.wiche?'checked':''}>Include 2025–2035 state high school drop (WICHE)</label>
   <label><input type="checkbox" id="sc-backfill" ${SC.backfill?'checked':''}>Selective schools backfill empty seats from waitlist</label>
- </div></details>
+ </div><p class="note">To share a scenario, copy the page’s web address.</p></details>
  ${compact?'':`<div id="sc-sum" aria-live="polite">${scenSummary()}</div>`}
  </section>`;
 }
 function bindScen(onChange){
  const box=$('.scen');if(!box)return;
  const sync=()=>{
+  saveScenario();
   $('#sc-ug-v').textContent=(SC.domUg>0?'+':'')+SC.domUg+'%';
   $('#sc-intl-v').textContent=(SC.intl>0?'+':'')+SC.intl+'%';
   $('#sc-gr-v').textContent=(SC.domGr>0?'+':'')+SC.domGr+'%';
@@ -149,11 +163,12 @@ function bindScen(onChange){
   if(hd){const r=$('#sc-reset');if(scOn()&&!r){hd.innerHTML='<h2>Scenario stress test</h2><button type="button" id="sc-reset">Reset to baseline</button>';$('#sc-reset').onclick=reset}else if(!scOn()&&r){hd.innerHTML='<h2>Scenario stress test</h2><span class="note" style="margin:0">Adjust attendance shocks to see which campuses crack</span>'}}
   onChange();
  };
- const reset=()=>{SC={domUg:0,intl:0,domGr:0,wiche:false,backfill:true};$('#sc-ug').value=0;$('#sc-intl').value=0;$('#sc-gr').value=0;$('#sc-wiche').checked=false;$('#sc-backfill').checked=true;sync()};
+ const reset=()=>{premium=1.5;$('#sc-prem').value=premium;SC={domUg:0,intl:0,domGr:0,wiche:false,backfill:true};$('#sc-ug').value=0;$('#sc-intl').value=0;$('#sc-gr').value=0;$('#sc-wiche').checked=false;$('#sc-backfill').checked=true;sync()};
  const rb=$('#sc-reset');if(rb)rb.onclick=reset;
- const pick=k=>{const p=PRESETS.find(x=>x[0]===k)[2];SC={...p};$('#sc-ug').value=SC.domUg;$('#sc-intl').value=SC.intl;$('#sc-gr').value=SC.domGr;$('#sc-wiche').checked=SC.wiche;$('#sc-backfill').checked=SC.backfill;sync()};
+ const pick=k=>{if(k==='base')return reset();const p=PRESETS.find(x=>x[0]===k)[2];SC={...p};$('#sc-ug').value=SC.domUg;$('#sc-intl').value=SC.intl;$('#sc-gr').value=SC.domGr;$('#sc-wiche').checked=SC.wiche;$('#sc-backfill').checked=SC.backfill;sync()};
  box.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>pick(b.dataset.p));
  $('#sc-pick').onchange=e=>pick(e.target.value);
+ $('#sc-prem').onchange=e=>{premium=+e.target.value;sync()};
  $('#sc-ug').oninput=e=>{SC.domUg=+e.target.value;sync()};
  $('#sc-intl').oninput=e=>{SC.intl=+e.target.value;sync()};
  $('#sc-gr').oninput=e=>{SC.domGr=+e.target.value;sync()};
@@ -197,7 +212,7 @@ const SORT={
 function effCat(s){return scOn()?stress(s).cat:s.cat}
 function found(skipCat){
  const q=F.q.toLowerCase().trim();
- return D.filter(s=>(skipCat||!F.cat||effCat(s)===F.cat)&&(!F.st||s.st===F.st)&&(F.pub===''||s.pub===+F.pub)&&(!q||s.hay.includes(q)));
+ return D.filter(s=>(!F.latest||s.newer)&&(skipCat||!F.cat||effCat(s)===F.cat)&&(!F.st||s.st===F.st)&&(F.pub===''||s.pub===+F.pub)&&(!q||s.hay.includes(q)));
 }
 function list(){
  app.innerHTML=`<h1>Which colleges are ready for fewer students?</h1>
@@ -208,8 +223,10 @@ function list(){
  <select id="st" aria-label="State"><option value="">All states</option>${Object.entries(STATES).map(([k,v])=>`<option value="${k}" ${F.st===k?'selected':''}>${v}</option>`).join('')}</select>
  <select id="pub" aria-label="Public or private"><option value="">Public and private</option><option value="1" ${F.pub==='1'?'selected':''}>Public</option><option value="0" ${F.pub==='0'?'selected':''}>Private nonprofit</option></select>
  <select id="sort" aria-label="Sort">${Object.entries(SORT).map(([k,v])=>`<option value="${k}" ${F.sort===k?'selected':''}>${v[0]}</option>`).join('')}</select></div>
+ <label class="latest"><input type="checkbox" id="latest" ${F.latest?'checked':''}>Only colleges with fall 2026 updates (${n0(D.filter(s=>s.newer).length)})</label>
  <div id="out"></div>`;
  bindScen(rows);
+ $('#latest').onchange=e=>{F.latest=e.target.checked;F.n=60;rows()};
  $('#q').oninput=e=>{F.q=e.target.value;F.n=60;rows()};
  for(const k of['st','pub','sort'])$('#'+k).onchange=e=>{F[k]=e.target.value;F.n=60;rows()};
  rows();
@@ -275,7 +292,7 @@ function newerLine(s){
  const w=s.newer;if(!w)return '';
  const g=w.apps&&s.apps&&!w.note?w.apps/s.apps-1:null;
  const since=g==null?'':Math.abs(g)<.005?' (about the same as 2024)':` (${w.about?'about ':''}${chg(g)} since 2024)`;
- const parts=[w.apps?`${w.about?w.about+' ':''}${n0(w.apps)} applicants${since}`:'',w.admit?`${pct(w.admit,w.admit<.2&&Math.abs(w.admit*100-Math.round(w.admit*100))>1e-6?1:0)} admitted`:''].filter(Boolean).join(', ');
+ const parts=[w.apps?`${w.about?w.about+' ':''}${n0(w.apps)} applicants${since}`:'',w.admits?`${n0(w.admits)} students admitted`:'',w.admit?`${pct(w.admit,w.admit<.2&&Math.abs(w.admit*100-Math.round(w.admit*100))>1e-6?1:0)} admitted`:''].filter(Boolean).join(', ');
  return `<p><b>Newer, from the college:</b> fall ${w.fall}: ${parts}. ${w.note?esc(w.note)+' ':''}<a href="${esc(w.url)}" rel="noopener">Source</a></p><p class="note">The boxes above and the grades use fall 2024 admissions, so every college is compared on the same year. Colleges may count applications a little differently from the federal figures, so treat the change as approximate.</p>`;
 }
 function schoolStressHTML(s){
@@ -291,7 +308,7 @@ function schoolStressHTML(s){
  </table>`:'<p class="note">Operating budget and debt aren’t fully reported for this campus on its own.</p>';
  const outcome=scOn()?`<p class="scen-sum"><b>Under this scenario:</b> Undergrads ${chg(r.ugPct)} (${n0(ug)} → ${n0(r.ug1)})${gr?`, grad ${chg(r.grPct)} (${n0(gr)} → ${n0(r.gr1)})`:''}. ${r.score!=null?`Outlook score: <b>${s.S.overall} → ${r.score}</b> (<span class="v ${r.cat}">${CAT[r.cat][0]}</span>).`:''}</p>`:'';
  return`<div class="two" style="margin:0"><div><h3>Undergrad vs. graduate mix</h3>${bars(mixRows,tot)}<p style="margin:.7rem 0 0"><b>Could it survive grad-only?</b> ${gradSurvival(s)}</p></div>
- <div><h3>Operating budget &amp; debt exposure</h3>${finRows}<p class="note">Normalized operating margin strips stock-market swings and credits a steady 4.5% endowment draw. Stress test assumes international students pay 1.5× average net tuition and 65%–75% of campus costs (including debt) are fixed short-term.</p></div></div>${outcome}`;
+ <div><h3>Operating budget &amp; debt exposure</h3>${finRows}<p class="note">Normalized operating margin strips stock-market swings and credits a steady 4.5% endowment draw. Stress test assumes international students pay ${premium}× what U.S. students pay and 65%–75% of campus costs (including debt) are fixed short-term.</p></div></div>${outcome}`;
 }
 function school(id){
  const s=D.find(x=>x.id===+id);
@@ -302,7 +319,7 @@ function school(id){
  document.title=nm(s)+' – College Report Card';
  app.innerHTML=`<a class="back" href="#list">← All colleges</a>
  <section class="card"><div class="head"><img alt="" src="https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(s.web.split('/')[0])}" onerror="this.remove()"><div><h1>${esc(nm(s))}</h1><p>${esc(s.city)}, <a href="#state/${s.st}">${STATES[s.st]}</a> · ${s.pub?'Public':'Private nonprofit'}${s.hbcu?' · HBCU':''} · <a href="https://${esc(s.web)}" rel="noopener">${esc(s.web.split('/')[0])}</a></p></div></div>
- <p class="verdict" id="verdict"></p>${s.branch?'<p class="note">This is a branch campus. Its money is counted with the main campus, so its outlook uses only demand, future students and size.</p>':s.partial?'<p class="note">This campus reports only part of its money and shares the rest with a parent school or system, so its outlook uses only demand, future students and size.</p>':''}<p><button id="cmp"></button></p></section>
+ <p class="verdict" id="verdict"></p>${s.branch?'<p class="note">This is a branch campus. Its money is counted with the main campus, so it gets no overall grade.</p>':s.partial?'<p class="note">This campus reports only part of its money and shares the rest with a parent school or system, so it gets no overall grade.</p>':''}<p><button id="cmp"></button></p></section>
  <section class="card"><dl>${tile('Endowment',usd(s.endow),s.endowPer!=null?usd(s.endowPer)+' per student':s.branch?'Held by the main campus':s.federal?'Federally funded':'Not reported')}${tile('Undergraduates',n0(s.ug),`${n0(s.total)} with graduate students`)}${tile('Applicants',n0(s.apps),s.apps!=null?`${chg(s.appsChange)} since 2018`:'Open admission or not reported')}${tile('Admitted',pct(s.admit),s.yield!=null?`${pct(s.yield)} of those enroll`:'')}${tile('Graduate in 6 years',pct(s.grad),s.pellGrad!=null?`${pct(s.pellGrad)} of Pell students`:'')}${tile('Typical earnings',usd(s.earn),'10 years after starting')}</dl>${newerLine(s)}</section>
  ${scenBox(()=>{},true)}
  <section class="card"><h2>Undergrad vs. grad, debt &amp; stress test</h2><div id="sc-detail"></div></section>
@@ -338,19 +355,19 @@ async function map(s){
  $('#map').onclick=show;$('#map').onmouseover=show;
 }
 function grades(){
- const b=BT.private.map(r=>`<tr><td>${r[0]===0?'Under 40 (serious trouble)':r[1]>100?'55 or more (solid or elite)':'40 to 54 (watch list)'}</td><td>${n0(r[2])}</td><td>${n0(r[3])} (${pct(r[3]/r[2])})</td></tr>`).join('');
+ const b=BT.private.map(r=>`<tr><td>${r[0]===0?'Under 40 (elevated risk)':r[1]>100?'55 or more (solid or elite)':'40 to 54 (watch list)'}</td><td>${n0(r[2])}</td><td>${n0(r[3])} (${pct(r[3]/r[2])})</td></tr>`).join('');
  app.innerHTML=`<div class="prose"><h1>How grading works</h1><p>Every college gets six grades. Four of them make up its <b>outlook</b>: how well it can take a drop in students. The other two decide whether it is elite. The weights are my judgment calls, so here they are.</p>
  <section class="card"><h2>Outlook (0 to 100)</h2><table><tr><th scope="row">Money, 40%</th><td>Endowment per student, revenue against spending over two years, and how much of its spending tuition has to cover.</td></tr><tr><th scope="row">Demand, 30%</th><td>Change in undergraduates and applications since 2018, and how selective it is.</td></tr><tr><th scope="row">Size, 20%</th><td>Small colleges close far more often.</td></tr><tr><th scope="row">Future students, 10%</th><td>Projected change in high school graduates by 2035 in the states its freshmen actually come from.</td></tr></table></section>
- <section class="card"><h2>Scenario stress test</h2><p>The scenario sliders split each college's enrollment into four federal buckets: U.S. undergrads, international undergrads, U.S. graduate students, and international graduate students (IPEDS fall 2024).</p><table><tr><th scope="row">Operating margin</th><td>Strips volatile investment gains out of FY24 revenue and credits a steady 4.5% endowment draw, so bull-market gains don't mask a tight operating budget.</td></tr><tr><th scope="row">Tuition &amp; dorms</th><td>International students are weighted at 1.5× average net tuition (they receive less institutional aid). Auxiliary/dorm revenue scales with undergraduate enrollment, not grad enrollment.</td></tr><tr><th scope="row">Fixed costs &amp; debt</th><td>When enrollment drops, 65% of expenses are treated as fixed in the short run — rising to 75% for colleges carrying heavy long-term PP&amp;E/bond debt relative to operating revenue.</td></tr><tr><th scope="row">Selectivity backfill</th><td>When enabled, highly selective colleges (under 15% admit rate) backfill up to 92% of lost domestic undergrad seats from their waitlist; open-admission schools absorb the full drop. International grad programs backfill far less easily.</td></tr></table><p class="note">Limits: Federal IPEDS files do not separate undergrad from graduate tuition revenue, nor do they separate funded PhD students (who receive stipends) from full-pay professional or master's students. Treat scenario scores as directional stress tests, not audited forecasts.</p></section>
+ <section class="card"><h2>Scenario stress test</h2><p>The scenario sliders split each college's enrollment into four federal buckets: U.S. undergrads, international undergrads, U.S. graduate students, and international graduate students (IPEDS fall 2024).</p><table><tr><th scope="row">Operating margin</th><td>Strips volatile investment gains out of FY24 revenue and credits a steady 4.5% endowment draw, so bull-market gains don't mask a tight operating budget.</td></tr><tr><th scope="row">Tuition &amp; dorms</th><td>International students are assumed to pay 1.5× what U.S. students pay (they receive less aid). You can change that from 1× to 2×. Auxiliary/dorm revenue scales with undergraduate enrollment, not grad enrollment.</td></tr><tr><th scope="row">Fixed costs &amp; debt</th><td>When enrollment drops, 65% of expenses are treated as fixed in the short run — rising to 75% for colleges carrying heavy long-term PP&amp;E/bond debt relative to operating revenue.</td></tr><tr><th scope="row">Selectivity backfill</th><td>When enabled, highly selective colleges (under 15% admit rate) backfill up to 92% of lost domestic undergrad seats from their waitlist; open-admission schools absorb the full drop. International grad programs backfill far less easily.</td></tr></table><p class="note">Limits: Federal IPEDS files do not separate undergrad from graduate tuition revenue, nor do they separate funded PhD students (who receive stipends) from full-pay professional or master's students. Treat scenario scores as directional stress tests, not audited forecasts.</p></section>
  <section class="card"><h2>Elite or not</h2><table><tr><th scope="row">Academics</th><td>Test scores and admit rate 25%, pay five years after graduating 25%, graduation rate 20%, admitted students who enroll (yield) 10%, freshmen who return 10%, share of graduates working 10%. Elite is 78 or more.</td></tr><tr><th scope="row">Student life</th><td>A college's best two of three tests, 65%: big-time men's football or basketball, Greek life, and living on campus. The rest is freshmen from outside its region 12%, yearly growth in applicants since 2021 12%, and number of applicants 11%. Elite is 78 or more, and a college without big-time sports also needs at least 25% of students in Greek life.</td></tr></table><p class="note">Pay depends a lot on major, so this favors engineering and business schools over arts and liberal arts colleges. Job numbers cover only students who got federal aid; where they are missing, the other measures count for more. Reputation is not graded, because there is no free data on it for every college.</p><p class="note">Sports counts only men's football and men's basketball, by the money they bring in and average football crowds, so Ivy League teams score zero. One strength alone is not enough: Harvard houses nearly everyone but has no Greek life or big-time sports. Greek numbers cover about 330 colleges. Where they are missing, the grade uses the other two tests, so a college with strong Greek life we can't see may be graded too low.</p><p class="note">Elite labels also need an outlook of 55 or more.</p></section>
  <section class="card"><h2>Does it work?</h2><p>I scored private colleges using only 2018 enrollment and finances, then checked which had closed, merged or announced it by December 2026.</p><table><tr><th>2018 score</th><th>Colleges</th><th>Closed or merged</th></tr>${b}</table><p class="note">A college that closed had scored lower than one that survived ${pct(BT.auc)} of the time (a coin flip would be 50%). I knew about some of these closures when I set the weights, and the student projections are from 2024, so real forecasts will be less accurate. Most colleges with low scores are still open.</p></section>
- <section class="card"><h2>What's missing</h2><ul class="pm"><li>Mostly two-year colleges, for-profits, U.S. territories, and colleges with under 100 undergraduates.</li><li>Need-based aid on its own. Pell share stands in for it.</li><li>Money raised by separate state university systems, which can make a public campus look poorer than it is.</li><li>Changes after fall 2024, except announced closures I found. That list is not complete.</li><li>Mergers can look like enrollment growth.</li></ul></section>
+ <section class="card"><h2>What's missing</h2><ul class="pm"><li>An overall grade for branch campuses and others that share their books with a parent school. They are marked “Limited data.”</li><li>Mostly two-year colleges, for-profits, U.S. territories, and colleges with under 100 undergraduates.</li><li>Need-based aid on its own. Pell share stands in for it.</li><li>Money raised by separate state university systems, which can make a public campus look poorer than it is.</li><li>Changes after fall 2024, except announced closures I found. That list is not complete.</li><li>Mergers can look like enrollment growth.</li></ul></section>
  <section class="card"><h2>Sources</h2><ul class="pm"><li><a href="https://nces.ed.gov/ipeds/">IPEDS</a>, U.S. Department of Education: enrollment, admissions, home states, aid, finances (provisional 2024 files)</li><li><a href="https://collegescorecard.ed.gov/data/">College Scorecard</a>: earnings and share of graduates working</li><li><a href="https://ope.ed.gov/athletics/">Equity in Athletics</a>, U.S. Department of Education: football and men's basketball revenue, 2024–25</li><li><a href="https://www.collegetransitions.com/dataverse/greek-life">College Transitions</a>: fraternity and sorority membership, from Common Data Set forms</li><li><a href="https://zachzc3.github.io/cfb-cross-era-sim/">CFB Cross-Era Sim</a>, from CollegeFootballData and Wikipedia: home football crowds, 2025 and 2026</li><li><a href="https://www.wiche.edu/knocking/">WICHE, Knocking at the College Door (2024)</a>: high school graduates by state</li><li><a href="https://www.bestcolleges.com/research/closed-colleges-list-statistics-major-closures/">BestColleges</a>, Higher Ed Dive, Bryan Alexander and the colleges themselves: closures</li></ul></section></div>`;
 }
 
 let CMP=[];
 const noRace=s=>s.race[8]>=.99*s.race.reduce((a,b)=>a+b,0);
-const GROUPS=[['elite','Elite',['both','academics','campus']],['solid','Solid',['solid']],['watch','Watch list',['watch']],['trouble','Serious trouble or closing',['trouble','closing']]];
+const GROUPS=[['elite','Elite',['both','academics','campus']],['solid','Solid',['solid']],['watch','Watch list',['watch']],['trouble','Elevated risk or closing',['trouble','closing']]];
 const grp=s=>(GROUPS.find(g=>g[2].includes(effCat(s)))||[''])[0];
 const shape=(g,x,y,r)=>g==='elite'?`M${x-r},${y-r}h${2*r}v${2*r}h${-2*r}z`:g==='watch'?`M${x},${y-1.25*r}L${x+1.2*r},${y+r}H${x-1.2*r}z`:g==='trouble'?`M${x},${y-1.4*r}L${x+1.4*r},${y}L${x},${y+1.4*r}L${x-1.4*r},${y}z`:`M${x-r},${y}a${r},${r} 0 1,0 ${2*r},0a${r},${r} 0 1,0 ${-2*r},0`;
 const icon=g=>`<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="d ${g}" d="${shape(g,8,8,4.6)}"/></svg>`;
@@ -379,7 +396,7 @@ const mapBox=`<div class="groups" id="groups" role="group" aria-label="Show or h
 let stSort='low';
 function mapPage(){
  app.innerHTML=`<h1>Where the strong and shaky colleges are</h1><p class="lede">Every graded college by its label. Tap the labels to show or hide them, or drag the scenario sliders to watch states shift.</p>${scenBox(()=>{},false)}<section class="card">${mapBox}</section>
- <section class="card"><h2>State by state</h2><div class="filters"><select id="ss" aria-label="Sort states"><option value="low">Biggest drop in graduates first</option><option value="high">Biggest growth first</option><option value="bad">Highest share in serious trouble or closing</option><option value="az">A to Z</option></select></div><div id="stt"></div><p class="note">Change in high school graduates from the class of 2025, projected by WICHE. Shares are based on few colleges in small states.</p></section>`;
+ <section class="card"><h2>State by state</h2><div class="filters"><select id="ss" aria-label="Sort states"><option value="low">Biggest drop in graduates first</option><option value="high">Biggest growth first</option><option value="bad">Highest share at elevated risk or closing</option><option value="az">A to Z</option></select></div><div id="stt"></div><p class="note">Change in high school graduates from the class of 2025, projected by WICHE. Shares are based on few colleges in small states.</p></section>`;
  const t=()=>{const r=Object.keys(STATES).map(k=>{const c=D.filter(s=>s.st===k),b=c.filter(s=>grp(s)==='trouble').length;return{k,n:c.length,b,p:c.length?b/c.length:0,a:HS[k][3]/HS[k][1]-1,z:HS[k][4]/HS[k][1]-1}});
   r.sort({low:(a,b)=>a.z-b.z,high:(a,b)=>b.z-a.z,bad:(a,b)=>b.p-a.p,az:(a,b)=>STATES[a.k]<STATES[b.k]?-1:1}[stSort]);
   $('#stt').innerHTML=`<table class="st"><thead><tr><th>State</th><th>Grads by 2035</th><th>Grads by 2041</th><th>In trouble or closing</th></tr></thead><tbody>${r.map(x=>`<tr><td><a href="#state/${x.k}">${STATES[x.k]}</a></td><td>${chg(x.a)}</td><td>${chg(x.z)}</td><td>${x.b} of ${x.n}</td></tr>`).join('')}</tbody></table>`};
@@ -399,7 +416,7 @@ function statePage(st){
  const by=k=>c.filter(s=>grp(s)===k).length,link=r=>`<a href="#school/${r[0].id}">${esc(nm(r[0]))}</a>`;
  const lb=rs=>`<div class="bars">${rs.map(r=>`<span>${link(r)}</span><span><i style="width:${100*r[1]/rs[0][1]}%"></i></span><span>${n0(r[1])}</span>`).join('')}</div>`;
  const ungr=c.filter(s=>effCat(s)==='ungraded').length;
- app.innerHTML=`<a class="back" href="#map">← All states</a><h1>${S}</h1><p class="lede">${c.length} ${c.length===1?'college':'colleges'} here: ${by('elite')} elite, ${by('solid')} solid, ${by('watch')} on the watch list, ${by('trouble')} in serious trouble or closing${ungr?`, ${ungr} not graded`:''}${scOn()?' (under active scenario)':''}.</p>
+ app.innerHTML=`<a class="back" href="#map">← All states</a><h1>${S}</h1><p class="lede">${c.length} ${c.length===1?'college':'colleges'} here: ${by('elite')} elite, ${by('solid')} solid, ${by('watch')} on the watch list, ${by('trouble')} at elevated risk or closing${ungr?`, ${ungr} with limited data`:''}${scOn()?' (under active scenario)':''}.</p>
  <section class="card"><dl>${tile('High school graduates by 2035',chg(x[3]/x[1]-1),'compared with 2025')}${tile('By 2041',chg(x[4]/x[1]-1),'compared with 2025')}${tile('Undergraduates since 2018',u18?chg(u24/u18-1):'–',`at the ${both.length} colleges with both years`)}${tile('Freshmen who stay in state',left?pct(stay/left):'–',`of ${n0(left)} from ${S}`)}${tile('Freshmen gained or lost',(come-(left-stay)>=0?'+':'−')+n0(Math.abs(come-(left-stay))),`${n0(come)} came in, ${n0(left-stay)} left`)}</dl><p class="note">Freshmen counts cover only the four-year colleges on this site, so students at community colleges and for-profits are not included.</p></section>
  ${c.length?`<section class="card"><h2>Colleges in ${S}</h2>${mapBox}</section>`:''}
  <div class="two"><section class="card"><h2>High school graduates</h2><div class="cols">${[2023,2025,2030,2035,2041].map((y,i)=>`<div><b>${n0(x[i])}</b><i style="height:${105*x[i]/hm}px"></i>${y}</div>`).join('')}</div><p class="note">2023 is actual, the rest are WICHE projections.</p></section>
@@ -438,7 +455,7 @@ function route(){
  last=cur;
 }
 addEventListener('scroll',()=>{if(last==='list'&&/^(#list.*)?$/.test(location.hash))window.lastY=scrollY},{passive:true});
-Promise.all(['data/colleges.json?v=3','data/backtest.json?v=3'].map(u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}))).then(([d,b])=>{
+Promise.all(['data/colleges.json?v=5','data/backtest.json?v=5'].map(u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}))).then(([d,b])=>{
  D=d.schools;HS=d.hs;BT=b;D.forEach(s=>{s.G=s.G||{};s.hay=[s.name,nm(s),...(s.alias||[]),s.city].join(' ').toLowerCase()});
  addEventListener('hashchange',route);route();
 }).catch(()=>app.innerHTML='<p>The college data could not load. Refresh the page to try again.</p>');

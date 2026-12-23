@@ -5,7 +5,7 @@ Live page: https://zachzc3.github.io/college-report-card/
 Report cards for 1,588 four-year public and private nonprofit U.S. colleges: endowment, enrollment, applicants, where freshmen
 come from, race and ethnicity, need and price, plus grades for how ready each one is for fewer students.
 
-Plain HTML, CSS and JavaScript. Preview: `python -m http.server` in this folder. Links: `#list`, `#school/152080` (IPEDS ID), `#map`, `#state/PA`, `#compare/152080,198419` (up to four), `#grades`.
+Plain HTML, CSS and JavaScript. Preview: `python -m http.server` in this folder. Links: `#list`, `#school/152080` (IPEDS ID), `#map`, `#state/PA`, `#compare/152080,198419` (up to four), `#grades`. A scenario is saved in the address as `?scenario=`: U.S. undergrad %, international %, U.S. grad %, 2035 cliff (0/1), backfill (0/1), international tuition multiple.
 
 ## Rebuild
 
@@ -15,7 +15,7 @@ Plain HTML, CSS and JavaScript. Preview: `python -m http.server` in this folder.
 
 `python scripts/sports.py` rewrites `scripts/sports.json` (needs `openpyxl` and the `cfb-cross-era-sim` repo beside this one). Run it before `build.py` when sports data changes.
 
-`scripts/newer.json` holds newer application counts and admit rates that colleges announced themselves, each with a source. They are shown on the report card but not graded, because grades compare every college on the same year. As of December 22, 2026 it covers 87 of the 122 colleges with an elite label, checked against each college's own page. `about` marks a rounded count, and `note` marks one that isn't comparable with the federal figure, so no change is shown.
+`scripts/newer.json` holds newer application counts and admit rates that colleges announced themselves, each with a source. They are shown on the report card but not graded, because grades compare every college on the same year. As of December 22, 2026 it covers 101 colleges, 88 of them elite, checked against each college's own page. `admits` is used when a college gave only the number admitted. `about` marks a rounded count, and `note` marks one that isn't comparable with the federal figure, so no change is shown.
 
 `scripts/announced.json` is the hand-kept list of announced closures and mergers, each with a source. It is not complete.
 Weights, cutoffs and labels are at the top of `build.py` and in `category()`; keep the "How grading works" page in step with them.
@@ -41,7 +41,7 @@ Weights, cutoffs and labels are at the top of `build.py` and in `category()`; ke
 - Nobody publishes applicants by home state, so freshmen stand in for them.
 - Basketball counts by revenue only. Reported sports revenue can include support from the college itself.
 - Federal data does not separate need-based from merit aid.
-- Branch campuses that report money with a main campus get no money grade. Neither do campuses that share part of their books with a parent (`PRCH_F` 3 or 5) and either report no endowment of their own or show tuition above total spending.
+- Branch campuses that report money with a main campus get no money grade or overall grade ("Limited data"). Neither do campuses that share part of their books with a parent (`PRCH_F` 3 or 5) and either report no endowment of their own or show tuition above total spending.
 - Files load with a version number (such as `?v=3`). Raise it in `index.html` and `app.js` with each update, so visitors don't see an old copy.
-- Scenario stress test: IPEDS does not separate undergrad from graduate tuition revenue, nor funded PhD students from full-pay master's/professional students. International students are weighted at 1.5× average net tuition and 65%–75% of campus costs are treated as fixed short-term.
+- Scenario stress test: IPEDS does not separate undergrad from graduate tuition revenue, nor funded PhD students from full-pay master's/professional students. International students are assumed to pay 1.5× what U.S. students pay (adjustable from 1× to 2×), and 65%–75% of campus costs are treated as fixed short-term.
 - 2024 IPEDS files are provisional.

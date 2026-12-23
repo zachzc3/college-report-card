@@ -85,5 +85,19 @@
  {"id": "213385", "fall": 2026, "apps": 10900, "url": "https://magazine.lafayette.edu/wp-content/uploads/2026/04/Lafayette-Magazine-Spring-2026.pdf"},
  {"id": "170286", "fall": 2026, "admit": 0.21, "url": "https://www.hillsdale.edu/news-and-media/press-releases/hillsdale-college-welcomes-class-of-2030-to-campus/"},
  {"id": "126775", "fall": 2026, "apps": 12968, "note": "The college's count may include transfer applicants.", "url": "https://www.mines.edu/news/all-news/2026/2026-m-climb-new-mines-students-set-to-ascend-mount-zion-on-aug-21.html"},
- {"id": "190372", "fall": 2026, "admit": 0.12, "url": "https://cooper.edu/admissions/facts/first-year-profile"}
+ {"id": "190372", "fall": 2026, "admit": 0.12, "url": "https://cooper.edu/admissions/facts/first-year-profile"},
+ {"id": "110644", "fall": 2026, "apps": 104864, "admit": 0.4579, "url": "https://admission.universityofcalifornia.edu/campuses-majors/davis/first-year-admit-data.html"},
+ {"id": "110714", "fall": 2026, "apps": 79048, "admit": 0.8206, "url": "https://admission.universityofcalifornia.edu/campuses-majors/santa-cruz/first-year-admit-data.html"},
+ {"id": "445188", "fall": 2026, "apps": 49426, "admit": 0.9471, "url": "https://admission.universityofcalifornia.edu/campuses-majors/merced/first-year-admit-data.html"},
+ {"id": "110671", "fall": 2026, "apps": 72542, "admit": 0.8817, "url": "https://admission.universityofcalifornia.edu/campuses-majors/riverside/first-year-admit-data.html"},
+ {"id": "110653", "fall": 2026, "apps": 126005, "admit": 0.3029, "url": "https://admission.universityofcalifornia.edu/campuses-majors/irvine/first-year-admit-data.html"},
+ {"id": "110705", "fall": 2026, "apps": 108512, "admit": 0.4397, "url": "https://admission.universityofcalifornia.edu/campuses-majors/santa-barbara/first-year-admit-data.html"},
+ {"id": "167835", "fall": 2026, "apps": 8630, "admit": 0.1943, "url": "https://www.smith.edu/news-events/news/meet-new-smithies-closer-look-smith-colleges-incoming-class-2030"},
+ {"id": "191241", "fall": 2026, "apps": 53599, "admit": 0.472, "note": "Completed applications exclude Professional and Continuing Studies.", "url": "https://www.fordham.edu/undergraduate-admission/why-fordham/admission-facts/"},
+ {"id": "121345", "fall": 2026, "admits": 876, "note": "The college did not give an applicant count.", "url": "https://www.pomona.edu/news/2026/03/19-pomona-college-admits-876-students-class-2030"},
+ {"id": "134097", "fall": 2026, "apps": 96000, "about": "more than", "url": "https://news.fsu.edu/news/students-campus-life/2026/08/19/florida-state-university-welcomes-class-of-2030-as-new-academic-year-begins/"},
+ {"id": "212577", "fall": 2026, "apps": 8912, "admit": 0.3649, "url": "https://www.fandm.edu/apply/class-profile.html"},
+ {"id": "191630", "fall": 2026, "apps": 6699, "url": "https://www.hws.edu/news/2026/class-of-2030.aspx"},
+ {"id": "163046", "fall": 2026, "apps": 12800, "admit": 0.67, "about": "more than", "url": "https://www.loyola.edu/news/2026/0828-loyola-welcomes-class-2030.html"},
+ {"id": "195526", "fall": 2026, "apps": 11800, "admit": 0.26, "about": "more than", "url": "https://www.skidmore.edu/news/2026/0930-welcoming-the-class-of-2030.php"}
 ]

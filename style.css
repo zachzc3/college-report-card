@@ -99,6 +99,8 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.45rem .
 .scen-opts input[type=checkbox]{min-height:auto;width:18px;height:18px;accent-color:var(--accent)}
 .scen-sum{margin:.75rem 0 0;padding:.65rem .8rem;background:var(--track);border-radius:4px;font-size:.93rem}
 .scen-sum b{color:var(--ink)}.scen-hit{color:var(--bad);font-weight:700}.scen-ok{color:var(--good);font-weight:700}
+.latest{display:flex;align-items:center;gap:.5rem;min-height:44px;cursor:pointer;font-size:.93rem}.latest input{width:18px;height:18px;min-height:auto;accent-color:var(--accent)}
+.scen-opts select{min-height:36px;padding:.2rem .4rem}
 .mob-stat,#sc-pick{display:none}
 .scen-more>summary{padding:.6rem 0;cursor:pointer;font-weight:600}
 @media(min-width:761px){.scen-more[open]>summary{display:none}}
