@@ -23,10 +23,10 @@ let D,HS,BT,geo,F={q:'',cat:'',st:'',pub:'',sort:'ug',n:60};
 let SC={domUg:0,intl:0,domGr:0,wiche:false,backfill:true};
 const PRESETS=[
  ['base','Baseline',{domUg:0,intl:0,domGr:0,wiche:false,backfill:true}],
- ['cliff','2035 Cliff (WICHE)',{domUg:0,intl:0,domGr:0,wiche:true,backfill:true}],
- ['visa','Visa Shock (−40% Intl)',{domUg:0,intl:-40,domGr:0,wiche:false,backfill:true}],
- ['combo','Combined (−10% U.S. / −40% Intl)',{domUg:-10,intl:-40,domGr:-10,wiche:true,backfill:true}],
- ['ugcrash','Severe UG Drop (−20% U.S. / −50% Intl)',{domUg:-20,intl:-50,domGr:0,wiche:true,backfill:true}]
+ ['cliff','2035 cliff: fewer high school grads',{domUg:0,intl:0,domGr:0,wiche:true,backfill:true}],
+ ['visa','Visa shock: −40% international',{domUg:0,intl:-40,domGr:0,wiche:false,backfill:true}],
+ ['combo','Combined: 2035 cliff, −10% U.S. undergrad and grad, −40% international',{domUg:-10,intl:-40,domGr:-10,wiche:true,backfill:true}],
+ ['ugcrash','Severe: 2035 cliff, −20% U.S. undergrad, −50% international',{domUg:-20,intl:-50,domGr:0,wiche:true,backfill:true}]
 ];
 const scOn=()=>SC.domUg!==0||SC.intl!==0||SC.domGr!==0||SC.wiche;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
@@ -121,6 +121,8 @@ function scenBox(onChange,compact){
  return`<section class="card scen" aria-label="Scenario stress test">
  <div class="scen-hd"><h2>Scenario stress test</h2>${scOn()?'<button type="button" id="sc-reset">Reset to baseline</button>':'<span class="note" style="margin:0">Adjust attendance shocks to see which campuses crack</span>'}</div>
  <div class="scen-presets" role="group" aria-label="Scenario presets">${PRESETS.map(([k,l])=>`<button type="button" data-p="${k}" aria-pressed="${ap===k}">${l}</button>`).join('')}</div>
+ <select id="sc-pick" aria-label="Scenario"><option value="" disabled ${ap?'':'selected'}>Your own mix</option>${PRESETS.map(([k,l])=>`<option value="${k}" ${ap===k?'selected':''}>${l}</option>`).join('')}</select>
+ <details class="scen-more" ${matchMedia('(max-width:760px)').matches?'':'open'}><summary>Set your own numbers</summary>
  <div class="scen-grid">
   <div class="scen-ctrl"><label for="sc-ug"><span>U.S. undergrad attendance</span><b id="sc-ug-v">${SC.domUg>0?'+':''}${SC.domUg}%</b></label><input id="sc-ug" type="range" min="-30" max="10" step="1" value="${SC.domUg}"></div>
   <div class="scen-ctrl"><label for="sc-intl"><span>International students (UG &amp; grad)</span><b id="sc-intl-v">${SC.intl>0?'+':''}${SC.intl}%</b></label><input id="sc-intl" type="range" min="-75" max="20" step="5" value="${SC.intl}"></div>
@@ -129,7 +131,7 @@ function scenBox(onChange,compact){
  <div class="scen-opts">
   <label><input type="checkbox" id="sc-wiche" ${SC.wiche?'checked':''}>Include 2025–2035 state high school drop (WICHE)</label>
   <label><input type="checkbox" id="sc-backfill" ${SC.backfill?'checked':''}>Selective schools backfill empty seats from waitlist</label>
- </div>
+ </div></details>
  ${compact?'':`<div id="sc-sum" aria-live="polite">${scenSummary()}</div>`}
  </section>`;
 }
@@ -141,6 +143,7 @@ function bindScen(onChange){
   $('#sc-gr-v').textContent=(SC.domGr>0?'+':'')+SC.domGr+'%';
   const ap=activePreset();
   box.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===ap));
+  $('#sc-pick').value=ap;
   const sum=$('#sc-sum');if(sum)sum.innerHTML=scenSummary();
   const hd=$('.scen-hd');
   if(hd){const r=$('#sc-reset');if(scOn()&&!r){hd.innerHTML='<h2>Scenario stress test</h2><button type="button" id="sc-reset">Reset to baseline</button>';$('#sc-reset').onclick=reset}else if(!scOn()&&r){hd.innerHTML='<h2>Scenario stress test</h2><span class="note" style="margin:0">Adjust attendance shocks to see which campuses crack</span>'}}
@@ -148,7 +151,9 @@ function bindScen(onChange){
  };
  const reset=()=>{SC={domUg:0,intl:0,domGr:0,wiche:false,backfill:true};$('#sc-ug').value=0;$('#sc-intl').value=0;$('#sc-gr').value=0;$('#sc-wiche').checked=false;$('#sc-backfill').checked=true;sync()};
  const rb=$('#sc-reset');if(rb)rb.onclick=reset;
- box.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const p=PRESETS.find(x=>x[0]===b.dataset.p)[2];SC={...p};$('#sc-ug').value=SC.domUg;$('#sc-intl').value=SC.intl;$('#sc-gr').value=SC.domGr;$('#sc-wiche').checked=SC.wiche;$('#sc-backfill').checked=SC.backfill;sync()});
+ const pick=k=>{const p=PRESETS.find(x=>x[0]===k)[2];SC={...p};$('#sc-ug').value=SC.domUg;$('#sc-intl').value=SC.intl;$('#sc-gr').value=SC.domGr;$('#sc-wiche').checked=SC.wiche;$('#sc-backfill').checked=SC.backfill;sync()};
+ box.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>pick(b.dataset.p));
+ $('#sc-pick').onchange=e=>pick(e.target.value);
  $('#sc-ug').oninput=e=>{SC.domUg=+e.target.value;sync()};
  $('#sc-intl').oninput=e=>{SC.intl=+e.target.value;sync()};
  $('#sc-gr').oninput=e=>{SC.domGr=+e.target.value;sync()};
@@ -159,16 +164,16 @@ function bindScen(onChange){
 function gradSurvival(s){
  const ug=s.ug||0,gr=s.gradTot||0,tot=Math.max(1,ug+gr),grSh=gr/tot,grI=gr?(s.gradIntl||0)/gr:0;
  const dr=s.debtRatio||0,auxSh=s.auxRev&&s.opRev?s.auxRev/s.opRev:0;
- if(grSh<0.08)return`Virtually undergraduate-only (${pct(1-grSh)} undergrad). It cannot pivot to grad-only — survival depends on undergrad demand${s.endowPer>=1e5?' and its deep endowment':''}.`;
+ if(grSh<0.08)return gr?`Very unlikely. Only ${pct(grSh)} of its students are graduate students.`:'No. It has no graduate students.';
  if(grSh>=0.55){
-  if(grI>=0.35)return`Already majority graduate (${pct(grSh)}), which buffers a U.S. undergrad drop — but ${pct(grI)} of grad students are international, making visa policy its real choke point.`;
-  return`Already majority graduate (${pct(grSh)}) with moderate international exposure (${pct(grI)} of grad). Best positioned among four-year colleges to absorb a domestic undergrad decline.`;
+  if(grI>=0.35)return`More plausible than at most colleges, because ${pct(grSh)} of its students are already graduate students. But ${pct(grI)} of those are international, so visa rules matter a lot.`;
+  return`More plausible than at most colleges, because ${pct(grSh)} of its students are already graduate students (${pct(grI)} of those are international).`;
  }
  const fixed=[];
- if(dr>=0.45)fixed.push(`${usd(s.ltDebt)} in long-term debt (${dr.toFixed(2)}× operating revenue)`);
- if(auxSh>=0.08)fixed.push(`${pct(auxSh)} of operating revenue tied to dorms/auxiliaries`);
+ if(dr>=0.45)fixed.push(`${usd(s.ltDebt)} in long-term debt`);
+ if(auxSh>=0.08)fixed.push(`${pct(auxSh)} of its operating revenue comes from dorms, dining and similar services`);
  if(grI>=0.25)fixed.push(`${pct(grI)} of grad students are international`);
- return`Mixed campus (${pct(1-grSh)} undergrad, ${pct(grSh)} grad). Unlikely to survive grad-only${fixed.length?': '+fixed.join(', '):' because undergrad tuition still anchors fixed campus costs'}.`;
+ return`Federal data can’t say. Graduate students are ${pct(grSh)} of its enrollment, and no one reports how much of its tuition they pay.${fixed.length?` What would make it harder: ${fixed.join('; ')}.`:''}`;
 }
 
 const SORT={
@@ -261,7 +266,7 @@ function subjects(s){
  return[
  ['academics','Academics',s.S.academics==null?'Not enough data to grade.':[s.grad!=null&&`${pct(s.grad)} graduate within 6 years`,s.sat&&`median SAT ${n0(s.sat)}`,s.admit!=null&&`${pct(s.admit)} admitted`,s.yield!=null&&`${pct(s.yield)} of those enroll`,s.earn5!=null?`${usd(s.earn5)} typical pay 5 years after graduating`:'no federal job data'].filter(Boolean).join(', ')],
  ['campus','Student life',s.online?'Mostly online, so not graded.':s.S.campus==null?'Not enough data to grade.':[Math.max(s.fbRev||0,s.bbRev||0)>=15e6&&`${mil((s.fbRev||0)+(s.bbRev||0))} a year from football and men's basketball`,s.greek!=null?(s.greek?`${pct(s.greek)} in fraternities or sororities`:'no Greek life'):'Greek life not known',s.dorm!=null&&`dorm beds for ${pct(s.dorm)} of undergraduates`].filter(Boolean).join(', ')],
- ['money','Money',s.branch?'Reported with its main campus, so not graded here.':s.federal?'Paid for by Congress, so not graded.':s.S.money==null?'Not enough data to grade.':`${usd(s.endowPer)} in endowment per student, tuition covers ${pct(s.tuitionDep)} of spending`],
+ ['money','Money',s.branch?'Reported with its main campus, so not graded here.':s.partial?'Shares its books with a parent school, so not graded.':s.federal?'Paid for by Congress, so not graded.':s.S.money==null?'Not enough data to grade.':`${usd(s.endowPer)} in endowment per student, tuition covers ${pct(s.tuitionDep)} of spending`],
  ['demand','Demand',s.S.demand==null?'Not enough data to grade.':[s.ugChange!=null&&`undergraduates ${chg(s.ugChange)} since 2018`,s.appsChange!=null&&`applications ${chg(s.appsChange)}`].filter(Boolean).join(', ')||'Based on admit rate.'],
  ['supply','Future students',`High school graduates in its students' home states: ${chg(s.outlook)} from 2025 to 2035`],
  ['size','Size',`About ${n0(s.fte)} full-time-equivalent students`]].map(([k,t,d])=>`<div class="subj"><span class="g">${miss(k)}</span><div><b>${t}</b><span>${d}</span></div></div>`).join('');
@@ -270,7 +275,7 @@ function newerLine(s){
  const w=s.newer;if(!w)return '';
  const g=w.apps&&s.apps&&!w.note?w.apps/s.apps-1:null;
  const since=g==null?'':Math.abs(g)<.005?' (about the same as 2024)':` (${w.about?'about ':''}${chg(g)} since 2024)`;
- const parts=[w.apps?`${w.about?w.about+' ':''}${n0(w.apps)} applicants${since}`:'',w.admit?`${pct(w.admit,w.admit<0.2?1:0)} admitted`:''].filter(Boolean).join(', ');
+ const parts=[w.apps?`${w.about?w.about+' ':''}${n0(w.apps)} applicants${since}`:'',w.admit?`${pct(w.admit,w.admit<.2&&Math.abs(w.admit*100-Math.round(w.admit*100))>1e-6?1:0)} admitted`:''].filter(Boolean).join(', ');
  return `<p><b>Newer, from the college:</b> fall ${w.fall}: ${parts}. ${w.note?esc(w.note)+' ':''}<a href="${esc(w.url)}" rel="noopener">Source</a></p><p class="note">The boxes above and the grades use fall 2024 admissions, so every college is compared on the same year. Colleges may count applications a little differently from the federal figures, so treat the change as approximate.</p>`;
 }
 function schoolStressHTML(s){
@@ -282,8 +287,8 @@ function schoolStressHTML(s){
   ${row('Net tuition revenue (FY24)',`${usd(s.tuitRev)}${scOn()&&r.tuitChg?` (${r.tuitChg>=0?'+':'−'}${usd(Math.abs(r.tuitChg))})`:''}`)}
   ${row('Dorms, dining & auxiliaries',`${usd(s.auxRev)}${scOn()&&r.auxChg?` (${r.auxChg>=0?'+':'−'}${usd(Math.abs(r.auxChg))})`:''}`)}
   ${row('Long-term PP&E / bond debt',s.ltDebt!=null?`${usd(s.ltDebt)}${s.debtRatio!=null?` (${s.debtRatio.toFixed(2)}× op. rev.)`:''}`:'Not reported separately')}
-  ${scOn()&&r.gap!=null?row('Stressed operating surplus / deficit',`<b class="${r.gap<0?'scen-hit':'scen-ok'}">${usd(r.gap)}/yr</b>${r.runway!=null?` (${r.runway.toFixed(1)} yrs of endowment)`:''}`):''}
- </table>`:'<p class="note">Operating budget and debt are reported at the parent/system level for this campus.</p>';
+  ${scOn()&&r.gap!=null?row('Stressed operating surplus / deficit',`<b class="${r.gap<0?'scen-hit':'scen-ok'}">${usd(r.gap)}/yr</b>${r.runway!=null?` (${r.runway>50?'small next to its endowment':r.runway<1?'more than its whole endowment':`its whole endowment would cover about ${n0(r.runway)} ${Math.round(r.runway)===1?'year':'years'}`})`:''}`):''}
+ </table>`:'<p class="note">Operating budget and debt aren’t fully reported for this campus on its own.</p>';
  const outcome=scOn()?`<p class="scen-sum"><b>Under this scenario:</b> Undergrads ${chg(r.ugPct)} (${n0(ug)} → ${n0(r.ug1)})${gr?`, grad ${chg(r.grPct)} (${n0(gr)} → ${n0(r.gr1)})`:''}. ${r.score!=null?`Outlook score: <b>${s.S.overall} → ${r.score}</b> (<span class="v ${r.cat}">${CAT[r.cat][0]}</span>).`:''}</p>`:'';
  return`<div class="two" style="margin:0"><div><h3>Undergrad vs. graduate mix</h3>${bars(mixRows,tot)}<p style="margin:.7rem 0 0"><b>Could it survive grad-only?</b> ${gradSurvival(s)}</p></div>
  <div><h3>Operating budget &amp; debt exposure</h3>${finRows}<p class="note">Normalized operating margin strips stock-market swings and credits a steady 4.5% endowment draw. Stress test assumes international students pay 1.5× average net tuition and 65%–75% of campus costs (including debt) are fixed short-term.</p></div></div>${outcome}`;
@@ -297,7 +302,7 @@ function school(id){
  document.title=nm(s)+' – College Report Card';
  app.innerHTML=`<a class="back" href="#list">← All colleges</a>
  <section class="card"><div class="head"><img alt="" src="https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(s.web.split('/')[0])}" onerror="this.remove()"><div><h1>${esc(nm(s))}</h1><p>${esc(s.city)}, <a href="#state/${s.st}">${STATES[s.st]}</a> · ${s.pub?'Public':'Private nonprofit'}${s.hbcu?' · HBCU':''} · <a href="https://${esc(s.web)}" rel="noopener">${esc(s.web.split('/')[0])}</a></p></div></div>
- <p class="verdict" id="verdict"></p>${s.branch?'<p class="note">This is a branch campus. Its money is counted with the main campus, so its outlook uses only demand, future students and size.</p>':''}<p><button id="cmp"></button></p></section>
+ <p class="verdict" id="verdict"></p>${s.branch?'<p class="note">This is a branch campus. Its money is counted with the main campus, so its outlook uses only demand, future students and size.</p>':s.partial?'<p class="note">This campus reports only part of its money and shares the rest with a parent school or system, so its outlook uses only demand, future students and size.</p>':''}<p><button id="cmp"></button></p></section>
  <section class="card"><dl>${tile('Endowment',usd(s.endow),s.endowPer!=null?usd(s.endowPer)+' per student':s.branch?'Held by the main campus':s.federal?'Federally funded':'Not reported')}${tile('Undergraduates',n0(s.ug),`${n0(s.total)} with graduate students`)}${tile('Applicants',n0(s.apps),s.apps!=null?`${chg(s.appsChange)} since 2018`:'Open admission or not reported')}${tile('Admitted',pct(s.admit),s.yield!=null?`${pct(s.yield)} of those enroll`:'')}${tile('Graduate in 6 years',pct(s.grad),s.pellGrad!=null?`${pct(s.pellGrad)} of Pell students`:'')}${tile('Typical earnings',usd(s.earn),'10 years after starting')}</dl>${newerLine(s)}</section>
  ${scenBox(()=>{},true)}
  <section class="card"><h2>Undergrad vs. grad, debt &amp; stress test</h2><div id="sc-detail"></div></section>
@@ -433,7 +438,7 @@ function route(){
  last=cur;
 }
 addEventListener('scroll',()=>{if(last==='list'&&/^(#list.*)?$/.test(location.hash))window.lastY=scrollY},{passive:true});
-Promise.all(['data/colleges.json?v=2','data/backtest.json?v=2'].map(u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}))).then(([d,b])=>{
+Promise.all(['data/colleges.json?v=3','data/backtest.json?v=3'].map(u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}))).then(([d,b])=>{
  D=d.schools;HS=d.hs;BT=b;D.forEach(s=>{s.G=s.G||{};s.hay=[s.name,nm(s),...(s.alias||[]),s.city].join(' ').toLowerCase()});
  addEventListener('hashchange',route);route();
 }).catch(()=>app.innerHTML='<p>The college data could not load. Refresh the page to try again.</p>');

@@ -379,6 +379,12 @@ def build():
         federal = h["INSTNM"].startswith("United States") and "Academy" in h["INSTNM"]  # paid for by Congress
         if not branch and not federal:
             add_money(d, fin, u, covered.get(u))
+        # Codes 3 and 5 share part of their books with a parent. Without an endowment of their own, or with tuition
+        # above total spending, what they report is only a slice, so it can't support a money grade.
+        partial = not federal and flags.get(u, {}).get("PRCH_F") in ("3", "5") and (d.get("endow") is None or (d.get("tuitionDep") or 0) > 1)
+        if partial:
+            for k in ("margin", "opMargin", "opRev", "opExp", "tuitRev", "auxRev", "ltDebt", "debtRatio", "tuitionDep"):
+                d.pop(k, None)
         money, demand, supply, size, res = grade(d)
         # A branch campus has no books of its own, so it can't be given an overall grade honestly from money.
         new = hd25.get(u)
@@ -389,7 +395,7 @@ def build():
             id=int(u), name=h["INSTNM"], alias=[x.strip() for x in re.split(r"[|;,]", h["IALIAS"] or "") if x.strip() and len(x) < 40][:4],
             city=h["CITY"], st=st, pub=int(h["CONTROL"] == "1"), hbcu=int(h["HBCU"] == "1"),
             lat=round(float(h["LATITUDE"]), 3), lon=round(float(h["LONGITUD"]), 3), web=re.sub(r"^https?://|/$", "", h["WEBADDR"] or ""),
-            branch=int(branch), federal=int(federal), online=int(online), nofed=int(nofed), gone=gone and {k: v for k, v in gone.items() if k in ("note", "url")},
+            branch=int(branch), partial=int(partial), federal=int(federal), online=int(online), nofed=int(nofed), gone=gone and {k: v for k, v in gone.items() if k in ("note", "url")},
             hist=[level(x, u, "2") for x in (ef13, ef18, ef23, ef)],
             race=[int(level(ef, u, "2", k) or 0) for k in races],
             homes=sorted(([FIPS[k], v] for k, v in ho.items() if k in FIPS), key=lambda x: -x[1]),
