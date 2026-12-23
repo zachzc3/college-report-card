@@ -17,7 +17,7 @@ const CAT={
  closing:['Closing or merged','Announced or completed closure or merger, or gone from the federal list.'],
  ungraded:['Limited data','Not enough data of its own for an overall grade.']};
 const RACE=['White','Hispanic','Black','Asian','Two or more races','American Indian or Alaska Native','Pacific Islander','International','Not reported'];
-let D,HS,MJ,BT,geo,F={q:'',cat:'',st:'',pub:'',sort:'ug',n:60};
+let D,HS,MJ,BT,CO,geo,F={q:'',cat:'',st:'',pub:'',sort:'ug',n:60};
 
 // ---------- Scenario stress test ----------
 let SC={domUg:0,intl:0,domGr:0,wiche:false,backfill:true},premium=1.5; // premium: what an international student pays, as a multiple of a U.S. student
@@ -376,7 +376,7 @@ function school(id){
  const other=homes.filter(h=>h[0]!==s.st),shown=other.slice(0,10);
  document.title=nm(s)+' – College Report Card';
  app.innerHTML=`<a class="back" href="#list">← All colleges</a>
- <section class="card"><div class="head"><img alt="" src="${logo(s)}" onerror="this.remove()"><div><h1>${esc(nm(s))}</h1><p>${esc(s.city)}, <a href="#state/${s.st}">${STATES[s.st]}</a> · ${s.pub?'Public':'Private nonprofit'}${s.hbcu?' · HBCU':''} · <a href="https://${esc(s.web)}" rel="noopener">${esc(s.web.split('/')[0])}</a></p></div></div>
+ <section class="card"><div class="head"><img alt="" src="${logo(s)}" onerror="this.remove()"><div><h1>${esc(nm(s))}</h1><p>${esc(s.city)}, <a href="#state/${s.st}">${STATES[s.st]}</a> · ${s.pub?'Public':'Private nonprofit'}${s.hbcu?' · HBCU':''}${s.conf?` · <a href="#conf/${s.conf.id}">${esc(cTitle(s.conf))}</a>`:''} · <a href="https://${esc(s.web)}" rel="noopener">${esc(s.web.split('/')[0])}</a></p></div></div>
  <p class="verdict" id="verdict"></p>${s.branch?'<p class="note">This is a branch campus. Its money is counted with the main campus, so it gets no overall grade.</p>':s.partial?'<p class="note">This campus reports only part of its money and shares the rest with a parent school or system, so it gets no overall grade.</p>':''}<p><button id="cmp"></button></p></section>
  <section class="card"><dl>${tile('Endowment',usd(s.endow),s.endowPer!=null?usd(s.endowPer)+' per student':s.branch?'Held by the main campus':s.federal?'Federally funded':'Not reported')}${tile('Undergraduates',n0(s.ug),`${n0(s.total)} with graduate students`)}${tile('Applicants',n0(s.apps),s.apps!=null?`${chg(s.appsChange)} since 2018`:'Open admission or not reported')}${tile('Admitted',pct(s.admit),s.yield!=null?`${pct(s.yield)} of those enroll`:'')}${tile('Graduate in 6 years',pct(s.grad),s.pellGrad!=null?`${pct(s.pellGrad)} of Pell students`:'')}${tile('Typical earnings',usd(s.earn),'10 years after starting')}</dl>${newerLine(s)}</section>
  ${swotCard(s)}
@@ -420,9 +420,10 @@ function grades(){
  <section class="card"><h2>Scenario stress test</h2><p>The scenario sliders split each college's enrollment into four federal buckets: U.S. undergrads, international undergrads, U.S. graduate students, and international graduate students (IPEDS fall 2024).</p><table><tr><th scope="row">Operating margin</th><td>Strips volatile investment gains out of FY24 revenue and credits a steady 4.5% endowment draw, so bull-market gains don't mask a tight operating budget.</td></tr><tr><th scope="row">Tuition &amp; dorms</th><td>International students are assumed to pay 1.5× what U.S. students pay (they receive less aid). You can change that from 1× to 2×. Auxiliary/dorm revenue scales with undergraduate enrollment, not grad enrollment.</td></tr><tr><th scope="row">Fixed costs &amp; debt</th><td>When enrollment drops, 65% of expenses are treated as fixed in the short run — rising to 75% for colleges carrying heavy long-term PP&amp;E/bond debt relative to operating revenue.</td></tr><tr><th scope="row">Selectivity backfill</th><td>When enabled, highly selective colleges (under 15% admit rate) backfill up to 92% of lost domestic undergrad seats from their waitlist; open-admission schools absorb the full drop. International grad programs backfill far less easily.</td></tr></table><p class="note">Limits: Federal IPEDS files do not separate undergrad from graduate tuition revenue, nor do they separate funded PhD students (who receive stipends) from full-pay professional or master's students. Treat scenario scores as directional stress tests, not audited forecasts.</p></section>
  <section class="card"><h2>SWOT map</h2><p>Each college page sorts its numbers into strengths, weaknesses, opportunities and threats. Every item gets a level: slight, clear or major.</p><table><tr><th scope="row">Strengths and weaknesses</th><td>Compared with every college here. Better than 60% is slight, 75% is clear and 90% is major; weaknesses work the same way in reverse. Two are set cutoffs instead: admitting 85%, 92% or 97% of applicants, and running 2%, 5% or 10% short without investment gains.</td></tr><tr><th scope="row">Opportunities</th><td>High school graduates growing 0.5%, 3% or 8% by 2035. Applications growing 5%, 10% or 20% a year. Turning away 60%, 70% or 85% of applicants. 15%, 25% or 40% of freshmen from outside its region. Confirmed closures within 50 miles, by how many undergraduates they had: any, 10% or 25% of this college's own.</td></tr><tr><th scope="row">Threats</th><td>High school graduates falling 2%, 6% or 12% by 2035. Applications falling 2%, 5% or 10% a year. 5%, 10% or 20% international students. Losing 8, 13 or 18 outlook points in the “Combined” scenario. A possible higher endowment tax is clear, or major above $2 million per student.</td></tr></table><p class="note">The cutoffs are my judgment calls. The map does not change any grade. A missing number is left out, so a short list can mean little data. Public colleges are not marked down for a small endowment, because a separate state system often holds the money.</p></section>
  <section class="card"><h2>Elite or not</h2><table><tr><th scope="row">Academics</th><td>Test scores and admit rate 35%, pay five years after graduating 25% (half overall pay, half pay against the same majors nationally), graduation rate 20%, admitted students who enroll (yield) 10%, freshmen who return 10%. Full marks sit near the best in the country, such as a median SAT of 1,570 or typical pay of $150,000. Elite is 78 or more.</td></tr><tr><th scope="row">Student life</th><td>A college's best two of three tests, 65%: big-time men's football or basketball, Greek life, and living on campus. The rest is freshmen from outside its region 12%, yearly growth in applicants since 2021 12%, and number of applicants 11%. Elite is 78 or more, and a college without big-time sports also needs at least 25% of students in Greek life.</td></tr></table><p class="note">Pay depends a lot on major, so half the pay score compares graduates with people who had the same major anywhere in the country. That needs published pay for at least 50 graduates and a third of the degrees; elsewhere, mostly small colleges, overall pay counts alone, which still favors engineering and business. Pay covers only students who got federal aid. The share of graduates working is not graded, because small gaps in it swung the top scores too much. Where a number is missing, the other measures count for more. Reputation is not graded, because there is no free data on it for every college.</p><p class="note">Sports counts only men's football and men's basketball, by the money they bring in and average football crowds, so Ivy League teams score zero. One strength alone is not enough: Harvard houses nearly everyone but has no Greek life or big-time sports. Greek numbers cover about 330 colleges. Where they are missing, the grade uses the other two tests, so a college with strong Greek life we can't see may be graded too low.</p><p class="note">Elite labels also need an outlook of 55 or more.</p></section>
+ <section class="card"><h2>Conference report cards</h2><p>A conference’s score is the plain average of its members, with every college counting the same. Its letter is the one a single college would get with that average score. At least half the members need a grade, or it is left blank. Membership follows men’s basketball.</p></section>
  <section class="card"><h2>Does it work?</h2><p>I scored private colleges using only 2018 enrollment and finances, then checked which had closed, merged or announced it by December 2026.</p><table><tr><th>2018 score</th><th>Colleges</th><th>Closed or merged</th></tr>${b}</table><p class="note">A college that closed had scored lower than one that survived ${pct(BT.auc)} of the time (a coin flip would be 50%). I knew about some of these closures when I set the weights, and the student projections are from 2024, so real forecasts will be less accurate. Most colleges with low scores are still open.</p></section>
  <section class="card"><h2>What's missing</h2><ul class="pm"><li>An overall grade for branch campuses and others that share their books with a parent school. They are marked “Limited data.”</li><li>Mostly two-year colleges, for-profits, U.S. territories, and colleges with under 100 undergraduates.</li><li>Need-based aid on its own. Pell share stands in for it.</li><li>Money raised by separate state university systems, which can make a public campus look poorer than it is.</li><li>Changes after fall 2024, except announced closures I found. That list is not complete.</li><li>Mergers can look like enrollment growth.</li></ul></section>
- <section class="card"><h2>Sources</h2><ul class="pm"><li><a href="https://nces.ed.gov/ipeds/">IPEDS</a>, U.S. Department of Education: enrollment, admissions, home states, aid, finances (provisional 2024 files)</li><li><a href="https://collegescorecard.ed.gov/data/">College Scorecard</a>: earnings, pay by major and share of graduates working</li><li><a href="https://ope.ed.gov/athletics/">Equity in Athletics</a>, U.S. Department of Education: football and men's basketball revenue, 2024–25</li><li><a href="https://www.collegetransitions.com/dataverse/greek-life">College Transitions</a>: fraternity and sorority membership, from Common Data Set forms</li><li><a href="https://zachzc3.github.io/cfb-cross-era-sim/">CFB Cross-Era Sim</a>, from CollegeFootballData and Wikipedia: home football crowds, 2025 and 2026</li><li><a href="https://www.wiche.edu/knocking/">WICHE, Knocking at the College Door (2024)</a>: high school graduates by state</li><li><a href="https://www.bestcolleges.com/research/closed-colleges-list-statistics-major-closures/">BestColleges</a>, Higher Ed Dive, Bryan Alexander and the colleges themselves: closures</li></ul></section></div>`;
+ <section class="card"><h2>Sources</h2><ul class="pm"><li><a href="https://nces.ed.gov/ipeds/">IPEDS</a>, U.S. Department of Education: enrollment, admissions, home states, aid, finances (provisional 2024 files)</li><li><a href="https://collegescorecard.ed.gov/data/">College Scorecard</a>: earnings, pay by major and share of graduates working</li><li><a href="https://ope.ed.gov/athletics/">Equity in Athletics</a>, U.S. Department of Education: football and men's basketball revenue, 2024–25</li><li><a href="https://www.collegetransitions.com/dataverse/greek-life">College Transitions</a>: fraternity and sorority membership, from Common Data Set forms</li><li><a href="https://zachzc3.github.io/cfb-cross-era-sim/">CFB Cross-Era Sim</a>, from CollegeFootballData and Wikipedia: home football crowds, 2025 and 2026</li><li><a href="https://www.espn.com/mens-college-basketball/standings">ESPN</a>: Division I conference members for 2026–27, and conference logos. Other divisions come from IPEDS, 2025–26</li><li><a href="https://www.wiche.edu/knocking/">WICHE, Knocking at the College Door (2024)</a>: high school graduates by state</li><li><a href="https://www.bestcolleges.com/research/closed-colleges-list-statistics-major-closures/">BestColleges</a>, Higher Ed Dive, Bryan Alexander and the colleges themselves: closures</li></ul></section></div>`;
 }
 
 let CMP=[];
@@ -502,6 +503,69 @@ function compare(ids){
   q.onkeydown=e=>{if(e.key==='Enter')$('#hits button')?.click();else if(e.key==='Escape')$('#hits').innerHTML=''};
   $('#hits').onclick=e=>{const b=e.target.closest('button');if(b){CMP.push(+b.dataset.a);set()}}}
 }
+// ---------- Conference report cards ----------
+const DIVS={I:'Division I',II:'Division II',III:'Division III',NAIA:'NAIA'};
+const SUBJ=[['overall','Outlook'],['academics','Academics'],['campus','Student life'],['money','Money'],['demand','Demand'],['supply','Future students'],['size','Size']];
+const CUTS=[[.97,'A+'],[.9,'A'],[.85,'A-'],[.77,'B+'],[.67,'B'],[.58,'B-'],[.48,'C+'],[.36,'C'],[.26,'C-'],[.18,'D+'],[.1,'D'],[.05,'D-'],[-1,'F']]; // same curve as build.py
+let CF={div:'I',sort:'overall',q:''},curve={};
+// Where a score would rank among every college here, 0 to 1
+const place=(k,v)=>{const a=curve[k]||(curve[k]=D.map(s=>s.S[k]).filter(x=>x!=null).sort((a,b)=>a-b));return(d3.bisectLeft(a,v)+d3.bisectRight(a,v))/2/a.length};
+const letter=(k,v)=>v==null?'–':CUTS.find(c=>place(k,v)>=c[0])[1];
+const cTitle=c=>/^[A-Z]{3,}|^SoCon$/.test(c.short)?c.short:c.name;
+const cLogo=c=>c.logo?`<img alt="" src="https://a.espncdn.com/i/teamlogos/ncaa_conf/500/${c.logo}.png" loading="lazy" onerror="this.remove()">`:'';
+const sc=(s,k)=>k==='overall'?stress(s).score:s.S[k];
+function confStat(c){
+ const m=c.m,n=m.length,by=Object.fromEntries(GROUPS.map(g=>[g[0],m.filter(s=>grp(s)===g[0]).length]));
+ const avg=k=>{const v=m.map(s=>sc(s,k)).filter(x=>x!=null);return v.length>=n/2?v.reduce((a,b)=>a+b,0)/v.length:null};
+ return{c,n,by,limited:n-Object.values(by).reduce((a,b)=>a+b,0),A:Object.fromEntries(SUBJ.map(([k])=>[k,avg(k)])),ug:m.reduce((a,s)=>a+s.ug,0)};
+}
+const confBar=x=>`<span class="cbar" aria-hidden="true">${GROUPS.map(g=>x.by[g[0]]?`<i class="${g[0]}" style="flex:${x.by[g[0]]}"></i>`:'').join('')}${x.limited?`<i style="flex:${x.limited}"></i>`:''}</span>`;
+const CSORT={overall:['Best outlook',x=>x.A.overall],low:['Worst outlook',x=>x.A.overall==null?null:-x.A.overall],academics:['Best academics',x=>x.A.academics],campus:['Best student life',x=>x.A.campus],elite:['Most elite colleges',x=>x.by.elite+x.by.elite/x.n/10],risk:['Highest share at risk or closing',x=>x.by.trouble/x.n],ug:['Most undergraduates',x=>x.ug]};
+const confNote=c=>c.div==='I'?'Members are for 2026–27, from ESPN, grouped by men’s basketball. Football can differ: Notre Dame, for example, is independent in football.':'Members are what each college told the government for 2025–26, so moves since then are not shown.';
+function conferences(){
+ document.title='Conferences – College Report Card';
+ app.innerHTML=`<h1>Conference report cards</h1><p class="lede">Which conferences are ready for fewer students? Each grade is the average of the member colleges, with every college counting the same. The letter is what one college would get with that average.</p>
+ ${scenBox(()=>{},true)}
+ <div class="filters"><select id="cd" aria-label="Division">${Object.entries(DIVS).map(([k,v])=>`<option value="${k}" ${CF.div===k?'selected':''}>${v} (${CO.filter(c=>c.div===k).length})</option>`).join('')}<option value="" ${CF.div===''?'selected':''}>All divisions (${CO.length})</option></select>
+ <select id="cs" aria-label="Sort">${Object.entries(CSORT).map(([k,v])=>`<option value="${k}" ${CF.sort===k?'selected':''}>${v[0]}</option>`).join('')}</select>
+ <input type="search" id="cqf" placeholder="Find a conference or college" aria-label="Find a conference or college" value="${esc(CF.q)}"></div>
+ <p class="key">${GROUPS.map(g=>`<span><i class="cb ${g[0]}"></i>${g[1]}</span>`).join('')}<span><i class="cb"></i>Limited data</span></p><div id="cout"></div>`;
+ const paint=()=>{
+  const q=CF.q.toLowerCase().trim(),f=CSORT[CF.sort][1],on=scOn();
+  const a=CO.filter(c=>q?(c.name+' '+c.short).toLowerCase().includes(q)||c.m.some(s=>s.hay.includes(q)):!CF.div||c.div===CF.div).map(confStat).sort((x,y)=>(f(y)??-1e9)-(f(x)??-1e9)||(y.A.overall??0)-(x.A.overall??0));
+  $('#cout').innerHTML=a.length?`<div class="row hd"><span>${a.length} ${a.length===1?'conference':'conferences'}</span><span class="n">Under-graduates</span><span class="n">Elite</span><span class="n">Risk or closing</span><span class="g">${on?'Score':'Outlook'}</span><span class="g">Acad.</span><span class="g">Life</span></div><ul class="rows">${a.map(x=>{const c=x.c,t=cTitle(c);return`<li><a class="row cf" href="#conf/${c.id}"><span class="nm"><span class="cl2">${c.logo?`<span class="clogo">${cLogo(c)}</span>`:''}<span><strong>${esc(t)}</strong><small>${t!==c.name?esc(c.name)+' · ':''}${c.div!==CF.div?DIVS[c.div]+' · ':''}${x.n} colleges<span class="mob-stat"> · ${x.by.elite} elite, ${x.by.trouble} at risk</span></small></span></span>${confBar(x)}</span><span class="n">${n0(x.ug)}</span><span class="n">${x.by.elite}</span><span class="n">${x.by.trouble}</span><span class="g">${on?(x.A.overall==null?'–':Math.round(x.A.overall)):letter('overall',x.A.overall)}</span><span class="g">${letter('academics',x.A.academics)}</span><span class="g">${letter('campus',x.A.campus)}</span></a></li>`}).join('')}</ul>`:'<p>No conference matches. Try a shorter name.</p>';
+ };
+ app.insertAdjacentHTML('beforeend',`<p class="note">Averages hide a lot, so open a conference to see every member. Division I members are for 2026–27. Division II, III and NAIA members are for 2025–26, as reported to the government. Conferences with fewer than five colleges on this site are left out.</p>`);
+ bindScen(paint);
+ $('#cd').onchange=e=>{CF.div=e.target.value;CF.q=$('#cqf').value='';paint()};
+ $('#cs').onchange=e=>{CF.sort=e.target.value;paint()};
+ $('#cqf').oninput=e=>{CF.q=e.target.value;paint()};
+ paint();
+}
+function confPage(id){
+ const c=CO.find(c=>c.id===id);
+ if(!c){app.innerHTML='<h1>Conference not found</h1><p><a href="#conferences">See all conferences</a></p>';return}
+ const t=cTitle(c),m=c.m,med=k=>d3.median(m,s=>s[k]),two=(f,g)=>{const a=m.filter(s=>f(s)&&g(s));return a.length>=m.length/2?[a.reduce((p,s)=>p+g(s),0)/a.reduce((p,s)=>p+f(s),0)-1,a.length]:null};
+ const ug=two(s=>s.hist[1],s=>s.hist[3]),ap=two(s=>s.appHist?.[0],s=>s.appHist?.[6]),sp=m.map(s=>(s.fbRev||0)+(s.bbRev||0)).filter(Boolean);
+ const grew=r=>r?`${chg(r[0])} since 2018${r[1]<m.length?`, at ${r[1]} with both years`:''}`:'';
+ document.title=t+' – College Report Card';
+ app.innerHTML=`<a class="back" href="#conferences">← All conferences</a>
+ <section class="card"><div class="head">${c.logo?`<span class="clogo big">${cLogo(c)}</span>`:''}<div><h1>${esc(t)}</h1><p>${t!==c.name?esc(c.name)+' · ':''}${DIVS[c.div]} · ${m.length+c.off.length} members${c.off.length?`, ${m.length} graded here`:''}</p></div></div><div id="cv"></div><p><a class="btn" href="#chart/${c.id}">See its logos on the elite chart</a></p></section>
+ <div class="two"><section class="card"><h2>Average grades</h2><div id="cg"></div><p class="note">Each college counts the same. The letter is what one college would get with this average. <a href="#grades">How grading works</a></p></section>
+ <section class="card"><h2>By the numbers</h2><dl>${tile('Undergraduates',n0(m.reduce((a,s)=>a+s.ug,0)),grew(ug))}${tile('Applications',n0(m.reduce((a,s)=>a+(s.apps||0),0)),grew(ap))}${tile('Admitted',pct(med('admit')),'middle college')}${tile('Graduate in 6 years',pct(med('grad')),'middle college')}${tile('Pay 5 years out',usd(med('earn5')),'middle college')}${tile('Endowment per student',usd(med('endowPer')),'middle college')}${sp.length>=m.length/2?tile('Football and men’s basketball',usd(d3.median(sp)),'a year, middle college'):''}${tile('International',pct(med('intl')),'of students, middle college')}</dl></section></div>
+ ${scenBox(()=>{},true)}
+ <section class="card"><h2>Where they are</h2>${mapBox}</section>
+ <div id="cr"></div><p class="note">${confNote(c)}${c.off.length?` Not graded here: ${esc(c.off.join(', '))}. This site covers public and private nonprofit colleges that mostly award bachelor’s degrees or higher.`:''}</p>`;
+ const paint=()=>{
+  const x=confStat(c),on=scOn(),g=SUBJ.filter(([k])=>x.A[k]!=null).map(([k,l])=>[k,l,place(k,x.A[k])]).filter(r=>r[0]!=='overall').sort((a,b)=>b[2]-a[2]);
+  const peers=CO.filter(o=>o.div===c.div).map(confStat).filter(o=>o.A.overall!=null),rk=1+peers.filter(o=>o.A.overall>x.A.overall).length;
+  $('#cv').innerHTML=`<p class="verdict"><span class="v">${x.A.overall==null?'Not enough data for an outlook':`Outlook ${on?'':letter('overall',x.A.overall)+', '}${Math.round(x.A.overall)} of 100`}</span>${x.A.overall==null?'':`#${rk} of ${peers.length} ${DIVS[c.div]} conferences${on?' in this scenario':''}. `}${g.length>1?`Strongest in ${g[0][1].toLowerCase()}, weakest in ${g.at(-1)[1].toLowerCase()}.`:''}</p>${confBar(x)}<p class="key">${GROUPS.map(q=>`<span><i class="cb ${q[0]}"></i>${q[1]}: <b>${x.by[q[0]]}</b></span>`).join('')}${x.limited?`<span><i class="cb"></i>Limited data: <b>${x.limited}</b></span>`:''}</p>`;
+  $('#cg').innerHTML=SUBJ.map(([k,l])=>{const v=x.A[k],a=m.filter(s=>sc(s,k)!=null).sort((p,q)=>sc(q,k)-sc(p,k)),lk=s=>`<a href="#school/${s.id}">${esc(nm(s))}</a> ${sc(s,k)}`;return`<div class="subj"><span class="g">${on&&k==='overall'?(v==null?'–':Math.round(v)):letter(k,v)}</span><div><b>${l}${v==null?'':` <small>${Math.round(v)} average</small>`}</b><span>${v==null?'Too few members have this grade.':`High: ${lk(a[0])}. Low: ${lk(a.at(-1))}.${a.length<m.length?` ${a.length} of ${m.length} graded.`:''}`}</span></div></div>`}).join('');
+  $('#cr').innerHTML=headHTML(m.length)+`<ul class="rows">${[...m].sort((a,b)=>(sc(b,'overall')??-1)-(sc(a,'overall')??-1)).map(rowHTML).join('')}</ul>`;
+  dots($('#dots'),m);
+ };
+ bindScen(paint);paint();
+}
 let listY=0,last='';
 // ---------- Four-part logo chart: student life across, academics up, crossing at the elite cutoff ----------
 const QUAD={academics:['Elite academics',0,1],both:['Elite both',1,1],neither:['Neither',0,0],campus:['Elite student life',1,0]};
@@ -511,35 +575,38 @@ const QX=[[0,0],[30,.05],[45,.14],[78,.5],[94,1]],QY=[[0,0],[30,.05],[45,.14],[7
 // These have no reliable icon at their listed address.
 const ICON={'www.miami.edu':'miamihurricanes.com','www.usna.edu':'navysports.com','new.trinity.edu':'trinity.edu','www.duq.edu':'goduquesne.com','www.washcoll.edu':'washingtoncollegesports.com'};
 const logo=s=>{const d=s.web.split('/')[0];return`https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(ICON[d]||d)}`};
-let qW=0,qZoom='',qPick=null,qAll,qRank;
+let qConf=null,qW=0,qZoom='',qPick=null,qAll,qRank;
 const edgeCase=s=>s.S.campus>=78&&!QUAD[quadOf(s)][1]||s.S.academics>=78&&!QUAD[quadOf(s)][2];
-function chartPage(){
+function chartPage(id){
  if(!qAll){
   qAll=D.filter(s=>s.S.academics!=null&&s.S.campus!=null&&!s.gone);
   const rk=k=>{const a=D.map(s=>s.S[k]).filter(v=>v!=null);return v=>`#${n0(1+a.filter(x=>x>v).length)} of ${n0(a.length)}`};
   qRank={a:rk('academics'),c:rk('campus')};
  }
- const by=k=>qAll.filter(s=>quadOf(s)===k),sum=s=>s.S.academics+s.S.campus,edge=qAll.filter(edgeCase);
+ qConf=CO.find(c=>c.id===id)||null;qZoom='';
+ const qs=qConf?qAll.filter(s=>s.conf===qConf):qAll,all=qConf?qConf.m:D;
+ const by=k=>qs.filter(s=>quadOf(s)===k),sum=s=>s.S.academics+s.S.campus,edge=qs.filter(edgeCase);
  const order={both:sum,academics:s=>s.S.academics,campus:s=>s.S.campus,neither:sum};
- const list=k=>{const a=by(k).sort((x,y)=>order[k](y)-order[k](x)||sum(y)-sum(x)),n=k==='neither'?25:a.length;
-  return`<details class="card qlist"><summary><b>${QUAD[k][0]}</b> <span>${k==='neither'?`closest ${n} of ${n0(a.length)}`:n}</span></summary><table class="st"><thead><tr><th>College</th><th>Academics</th><th>Student life</th></tr></thead><tbody>${a.slice(0,n).map(s=>`<tr><td><a href="#school/${s.id}">${esc(nm(s))}</a></td><td>${s.S.academics}</td><td>${s.S.campus}</td></tr>`).join('')}</tbody></table></details>`};
+ const list=k=>{const a=by(k).sort((x,y)=>order[k](y)-order[k](x)||sum(y)-sum(x)),n=k==='neither'&&!qConf?25:a.length;if(!a.length)return'';
+  return`<details class="card qlist"><summary><b>${QUAD[k][0]}</b> <span>${k==='neither'&&!qConf?`closest ${n} of ${n0(a.length)}`:n}</span></summary><table class="st"><thead><tr><th>College</th><th>Academics</th><th>Student life</th></tr></thead><tbody>${a.slice(0,n).map(s=>`<tr><td><a href="#school/${s.id}">${esc(nm(s))}</a></td><td>${s.S.academics}</td><td>${s.S.campus}</td></tr>`).join('')}</tbody></table></details>`};
  const btn=k=>`<button type="button" data-z="${k}" aria-pressed="false"><b>${QUAD[k][0]}</b> <span>${n0(by(k).length)}</span></button>`;
- document.title='Elite chart – College Report Card';
- app.innerHTML=`<h1>Who is elite, and at what?</h1><p class="lede">Higher means stronger academics. Farther right means stronger student life. The lines cross at 78, the elite cutoff. Tap a section’s name to zoom in, or a logo for its scores.</p>
- <section class="card qcard"><div class="qfind"><input id="qf" list="qn" placeholder="Find a college" aria-label="Find a college on the chart"><datalist id="qn">${qAll.map(s=>`<option value="${esc(nm(s))}">`).join('')}</datalist><button type="button" id="qback" hidden>Show all</button></div>
+ document.title=(qConf?cTitle(qConf)+' ':'')+'Elite chart – College Report Card';
+ app.innerHTML=`<h1>${qConf?`Who is elite in the ${esc(cTitle(qConf).replace(/^The /,''))}?`:'Who is elite, and at what?'}</h1><p class="lede">Higher means stronger academics. Farther right means stronger student life. The lines cross at 78, the elite cutoff. Tap a section’s name to zoom in, or a logo for its scores.</p>
+ <section class="card qcard"><div class="qfind"><input id="qf" list="qn" placeholder="Find a college" aria-label="Find a college on the chart"><datalist id="qn">${qs.map(s=>`<option value="${esc(nm(s))}">`).join('')}</datalist><select id="qc" aria-label="Conference"><option value="">All conferences</option>${Object.entries(DIVS).map(([k,v])=>`<optgroup label="${v}">${CO.filter(c=>c.div===k).sort((a,b)=>cTitle(a)<cTitle(b)?-1:1).map(c=>`<option value="${c.id}" ${c===qConf?'selected':''}>${esc(cTitle(c))}</option>`).join('')}</optgroup>`).join('')}</select><button type="button" id="qback" hidden>Show all</button></div>
  <div class="qh">${btn('academics')}${btn('both')}</div><div id="quad"></div><div class="qh">${btn('neither')}${btn('campus')}</div>
- <p class="note" id="qnote"></p><p class="note">${edge.length} colleges reach 78 in student life but miss another elite rule, usually 25% in Greek life when there are no big-time sports. They sit just left of the line with a dashed outline.</p><p class="note">Logos are nudged apart so they don’t cover each other, so use the scores for exact places. Each half of an axis has its own scale. ${n0(D.length-qAll.length)} colleges are left out because they are closing or are missing a score. The scenario sliders don’t change this chart. <a href="#grades">How grading works</a></p></section>
+ <p class="note" id="qnote"></p>${qConf?`<p class="note"><a href="#conf/${qConf.id}">Open the ${esc(cTitle(qConf).replace(/^The /,''))} report card</a></p>`:''}${edge.length?`<p class="note">${edge.length} ${edge.length===1?'college reaches':'colleges reach'} 78 on an axis but ${edge.length===1?'misses':'miss'} another elite rule, usually 25% in Greek life when there are no big-time sports. A dashed outline marks ${edge.length===1?'it':'them'}, just inside the line.</p>`:''}<p class="note">Logos are nudged apart so they don’t cover each other, so use the scores for exact places. Each half of an axis has its own scale. ${all.length>qs.length?`${n0(all.length-qs.length)} ${all.length-qs.length===1?'college is':'colleges are'} left out because of closing or a missing score.`:''} The scenario sliders don’t change this chart. <a href="#grades">How grading works</a></p></section>
  <h2>The same colleges as lists</h2>${['both','academics','campus','neither'].map(list).join('')}`;
  app.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{qZoom=qZoom===b.dataset.z?'':b.dataset.z;qPick=null;drawQuad()});
  $('#qback').onclick=()=>{qZoom='';qPick=null;drawQuad()};
- $('#qf').onchange=e=>{const v=e.target.value.trim().toLowerCase();if(!v)return;const s=qAll.find(s=>nm(s).toLowerCase()===v)||qAll.filter(s=>s.hay.includes(v)).sort((a,b)=>b.ug-a.ug)[0];if(!s){$('#qtip').hidden=true;$('#qnote').textContent='No college on this chart matches that name.';return}if(qZoom)qZoom=quadOf(s);qPick=s.id;drawQuad()};
+ $('#qc').onchange=e=>location.hash='#chart'+(e.target.value?'/'+e.target.value:'');
+ $('#qf').onchange=e=>{const v=e.target.value.trim().toLowerCase();if(!v)return;const s=qs.find(s=>nm(s).toLowerCase()===v)||qs.filter(s=>s.hay.includes(v)).sort((a,b)=>b.ug-a.ug)[0];if(!s){$('#qtip').hidden=true;$('#qnote').textContent='No college on this chart matches that name.';return}if(qZoom)qZoom=quadOf(s);qPick=s.id;drawQuad()};
  qPick=null;drawQuad();
 }
 function drawQuad(){
  const el=$('#quad');if(!el)return;
  const W=el.clientWidth,small=W<650,L=30,B=36,H=small?(qZoom?460:640):Math.round(Math.min(W*.72,780)),w=W-L-2,h=H-B-2,z=qZoom&&QUAD[qZoom];
  const px=v=>{const f=scale(v,QX);return L+w*(z?f*2-z[1]:f)},py=v=>{const f=scale(v,QY);return 2+h*(1-(z?f*2-z[2]:f))};
- const pool=z?qAll.filter(s=>quadOf(s)===qZoom):qAll,near=pool.filter(s=>quadOf(s)==='neither').sort((a,b)=>b.S.academics+b.S.campus-a.S.academics-a.S.campus).slice(0,z?(small?40:80):(small?8:25));
+ const qs=qConf?qAll.filter(s=>s.conf===qConf):qAll,pool=z?qs.filter(s=>quadOf(s)===qZoom):qs,near=pool.filter(s=>quadOf(s)==='neither').sort((a,b)=>b.S.academics+b.S.campus-a.S.academics-a.S.campus).slice(0,qConf?99:z?(small?40:80):(small?8:25));
  const show=new Set([...pool.filter(s=>quadOf(s)!=='neither'),...near]),pk=qAll.find(s=>s.id===qPick);if(pk)show.add(pk);
  const R=(small?(z?28:17):(z?38:30))/2;
  const box=(s,r)=>{const q=QUAD[quadOf(s)],mx=L+w/2,my=2+h/2;return[(z?L:q[1]?mx:L)+r,(z?L+w:q[1]?L+w:mx)-r,(z?2:q[2]?2:my)+r,(z?2+h:q[2]?my:2+h)-r]};
@@ -559,7 +626,7 @@ function drawQuad(){
  el.innerHTML=`<svg width="${W}" height="${H}" aria-hidden="true">${z?`<rect x="${L}" y="2" width="${w}" height="${h}" class="q-${qZoom}"/>`:Object.entries(QUAD).map(([k,q])=>`<rect x="${q[1]?mx:L}" y="${q[2]?2:my}" width="${w/2}" height="${h/2}" class="q-${k}"/>`).join('')}${tk}<g class="qd">${dots}</g><text x="${L+w/2}" y="${H-2}" text-anchor="middle" class="ax">Student life score →</text><text transform="translate(9 ${2+h/2}) rotate(-90)" text-anchor="middle" class="ax">Academics score →</text></svg>${N.sort((a,b)=>b.s.S.academics-a.s.S.academics).map(({s,x,y})=>`<button type="button" class="ql${edgeCase(s)?' edge':''}${s.id===qPick?' on':''}" data-id="${s.id}" style="left:${(x-R).toFixed(1)}px;top:${(y-R).toFixed(1)}px;width:${2*R}px;height:${2*R}px" aria-label="${esc(nm(s))}: academics ${s.S.academics}, student life ${s.S.campus}"><img alt="" src="${logo(s)}" onerror="this.replaceWith('${esc(nm(s)).replace(/^(The )?(University|College) of (the )?/,'').replace(/&.*?;/g,'')[0]}')"></button>`).join('')}<div id="qtip" hidden></div>`;
  $('#qback').hidden=!z;
  app.querySelectorAll('[data-z]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.z===qZoom));
- $('#qnote').textContent=!z?`Every elite college has a logo, and so do the ${near.length} others that come closest. Small dots are the rest: search to see any of them.`:qZoom==='neither'?`Logos show the ${near.length} colleges that come closest to elite. Small dots are the rest: search to see any of them.`:`All ${n0(pool.length)} colleges in this section have a logo.`;
+ $('#qnote').textContent=qConf?(pool.length?`Showing ${pool.length} ${pool.length===1?'college':'colleges'}.`:'No college in this section.'):!z?`Every elite college has a logo, and so do the ${near.length} others that come closest. Small dots are the rest: search to see any of them.`:qZoom==='neither'?`Logos show the ${near.length} colleges that come closest to elite. Small dots are the rest: search to see any of them.`:`All ${n0(pool.length)} colleges in this section have a logo.`;
  const tip=$('#qtip');
  const open=n=>{const s=n.s,q=quadOf(s);tip.innerHTML=`<b>${esc(nm(s))}</b><span class="v ${q==='neither'?'ungraded':q}">${QUAD[q][0]}</span>Academics <b>${s.S.academics}</b> · ${qRank.a(s.S.academics)}<br>Student life <b>${s.S.campus}</b> · ${qRank.c(s.S.campus)}<br><a href="#school/${s.id}">Open report card</a>`;tip.hidden=false;
   const tw=tip.offsetWidth,th=tip.offsetHeight;tip.style.left=clamp(n.x-tw/2,0,W-tw)+'px';tip.style.top=(n.y-R-th-4>=0?n.y-R-th-4:n.y+R+4)+'px';
@@ -572,17 +639,18 @@ function drawQuad(){
 addEventListener('resize',()=>{const el=$('#quad');if(el&&el.clientWidth!==qW)drawQuad()});
 function route(){
  const [v,id]=(location.hash.slice(1)||'list').split('/');
- const cur=['school','grades','map','state','compare','chart'].includes(v)?v:'list';
+ const cur=['school','grades','map','state','compare','chart','conferences','conf'].includes(v)?v:'list';
  document.title='College Report Card';
  if(last==='list')listY=window.lastY||0;
- document.querySelectorAll('nav a').forEach(a=>{const h=a.getAttribute('href').slice(1);a.setAttribute('aria-current',h===cur||(cur==='state'&&h==='map')?'page':'false')});
- cur==='school'?school(id):cur==='grades'?grades():cur==='map'?mapPage():cur==='state'?statePage(id):cur==='compare'?compare(id):cur==='chart'?chartPage():list();
+ document.querySelectorAll('nav a').forEach(a=>{const h=a.getAttribute('href').slice(1);a.setAttribute('aria-current',h===cur||(cur==='state'&&h==='map')||(cur==='conf'&&h==='conferences')?'page':'false')});
+ cur==='school'?school(id):cur==='grades'?grades():cur==='map'?mapPage():cur==='state'?statePage(id):cur==='compare'?compare(id):cur==='chart'?chartPage(id):cur==='conferences'?conferences():cur==='conf'?confPage(id):list();
  scrollTo(0,cur==='list'&&last==='school'?listY:0);
  if(last)app.focus({preventScroll:true});
  last=cur;
 }
 addEventListener('scroll',()=>{if(last==='list'&&/^(#list.*)?$/.test(location.hash))window.lastY=scrollY},{passive:true});
-Promise.all(['data/colleges.json?v=9','data/backtest.json?v=9'].map(u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}))).then(([d,b])=>{
+Promise.all(['data/colleges.json?v=10','data/backtest.json?v=10','data/conferences.json?v=10'].map(u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}))).then(([d,b,cf])=>{
  D=d.schools;HS=d.hs;MJ=d.majors;BT=b;D.forEach(s=>{s.G=s.G||{};s.hay=[s.name,nm(s),...(s.alias||[]),s.name.startsWith('Pennsylvania State University-Main')?'Penn State':'',s.city].join(' ').toLowerCase()});
+ const ids=new Map(D.map(s=>[s.id,s]));CO=cf;CO.forEach(c=>{c.m=c.ids.map(i=>ids.get(i)).filter(Boolean);c.m.forEach(s=>s.conf=c)});
  addEventListener('hashchange',route);route();
 }).catch(()=>app.innerHTML='<p>The college data could not load. Refresh the page to try again.</p>');

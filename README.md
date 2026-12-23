@@ -5,7 +5,7 @@ Live page: https://zachzc3.github.io/college-report-card/
 Report cards for 1,588 four-year public and private nonprofit U.S. colleges: endowment, enrollment, applicants, where freshmen
 come from, race and ethnicity, need and price, plus grades for how ready each one is for fewer students.
 
-Plain HTML, CSS and JavaScript. Preview: `python -m http.server` in this folder. Links: `#list`, `#school/152080` (IPEDS ID), `#chart` (four-part logo chart), `#map`, `#state/PA`, `#compare/152080,198419` (up to four), `#grades`. A scenario is saved in the address as `?scenario=`: U.S. undergrad %, international %, U.S. grad %, 2035 cliff (0/1), backfill (0/1), international tuition multiple.
+Plain HTML, CSS and JavaScript. Preview: `python -m http.server` in this folder. Links: `#list`, `#school/152080` (IPEDS ID), `#chart` (four-part logo chart), `#chart/acc` (one conference), `#conferences`, `#conf/acc` (conference report card), `#map`, `#state/PA`, `#compare/152080,198419` (up to four), `#grades`. A scenario is saved in the address as `?scenario=`: U.S. undergrad %, international %, U.S. grad %, 2035 cliff (0/1), backfill (0/1), international tuition multiple.
 
 ## Rebuild
 
@@ -14,6 +14,8 @@ Plain HTML, CSS and JavaScript. Preview: `python -m http.server` in this folder.
 3. `python scripts/build.py --check` grades colleges on 2018 data, compares with who has closed, and writes `data/backtest.json`.
 
 `python scripts/sports.py` rewrites `scripts/sports.json` (needs `openpyxl` and the `cfb-cross-era-sim` repo beside this one). Run it before `build.py` when sports data changes.
+
+`python scripts/conferences.py` writes `data/conferences.json` (run it after `build.py`; needs `openpyxl`, `raw/IC2025_Dict.zip` and ESPN's standings saved as `cache/espn_mbb_2027.json`). It stops if two teams match the same college.
 
 `scripts/newer.json` holds newer application counts and admit rates that colleges announced themselves, each with a source. They are shown on the report card but not graded, because grades compare every college on the same year. As of December 22, 2026 it covers 101 colleges, 80 of them elite, checked against each college's own page. `admits` is used when a college gave only the number admitted. `about` marks a rounded count, and `note` marks one that isn't comparable with the federal figure, so no change is shown.
 
@@ -33,6 +35,7 @@ Weights, cutoffs and labels are at the top of `build.py` and in `category()`; ke
 
 - [Equity in Athletics](https://ope.ed.gov/athletics/), U.S. Department of Education, 2024-25 file saved as `raw/EADA2425.zip`: football and men's basketball revenue.
 - [College Transitions, Greek life](https://www.collegetransitions.com/dataverse/greek-life) (November 2025), from Common Data Set forms: `scripts/greek.json`, percent of men and of women by IPEDS ID (`null` = not reported). The grade averages the two.
+- Conferences: Division I members from ESPN's [2026-27 men's basketball standings](https://site.api.espn.com/apis/v2/sports/basketball/mens-college-basketball/standings?season=2027); Division II, III and NAIA from IC2025 (`CONFNO2`, basketball), named with [IC2025_Dict](https://nces.ed.gov/ipeds/complete-data-files/IC2025_Dict.zip). Conference logos are ESPN's files and belong to the conferences.
 - Football crowds: home games in 2025 and 2026 from [CFB Cross-Era Sim](https://github.com/zachzc3/cfb-cross-era-sim) (CollegeFootballData and Wikipedia).
 
 ## Known limits
@@ -47,6 +50,7 @@ Weights, cutoffs and labels are at the top of `build.py` and in `category()`; ke
 - The logo chart plots student life against academics, crossing at 78, and sorts colleges by their published label. The few that reach 78 but miss another elite rule are drawn just inside the line with a dashed outline. Logos are site icons from Google's icon service and belong to the colleges.
 - Academics score (December 22, 2026 change): ceilings were raised so top colleges no longer tie, and the share of graduates working was dropped because small gaps in it reordered the top. Its weight moved to test scores and admit rate.
 - Pay score: half overall pay, half pay against the same majors nationally (`payVs`, weighted by graduates). `payVs` needs at least 50 graduates and pay for a third of the degrees with 3 or more majors, or for 60%. Otherwise overall pay counts alone. Branch campuses repeat the main campus's figures, so they are left out.
+- Conference grades are plain averages of members' scores, lettered on the same curve as single colleges (`CUTS` in `app.js` must match `cuts` in `build.py`). Half the members need a score. Members outside Division I are a year older (2025-26). Independents and conferences with fewer than five colleges here are left out.
 - SWOT map (`swot()` in `app.js`): strengths and weaknesses are ranked against every college with that number (60%, 75%, 90%). Opportunities, threats, admit rate and reliance on investment gains use set cutoffs that are judgment calls, listed on the Grading page. It never changes a grade. Nearby closures count only sourced closures, not mergers, within 50 miles.
 - Scenario stress test: IPEDS does not separate undergrad from graduate tuition revenue, nor funded PhD students from full-pay master's/professional students. International students are assumed to pay 1.5× what U.S. students pay (adjustable from 1× to 2×), and 65%–75% of campus costs are treated as fixed short-term.
 - 2024 IPEDS files are provisional.
