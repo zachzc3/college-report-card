@@ -146,7 +146,13 @@ def campus(d):
 # ---------- inputs ----------
 def wiche():
     """High school graduates by state, class of 2025 / 2030 / 2035 / 2041 (percentages worked out here)."""
-    txt = subprocess.run(["pdftotext", "-layout", str(RAW / "wiche.pdf"), "-"], capture_output=True).stdout.decode("utf8", "replace").replace("\u2019", "'")
+    import shutil
+    if shutil.which("pdftotext"):
+        txt = subprocess.run(["pdftotext", "-layout", str(RAW / "wiche.pdf"), "-"], capture_output=True).stdout.decode("utf8", "replace")
+    else:
+        import pymupdf
+        txt = "\n".join(p.get_text("text", sort=True) for p in pymupdf.open(RAW / "wiche.pdf"))
+    txt = txt.replace("\u2019", "'").replace("\u25b2", " ").replace("\u25bc", " ")
     out = {}
     for line in txt.splitlines():
         m = re.match(r"\s*([A-Z][A-Za-z' ]+?)\s{2,}([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)(\s|$)", line)
@@ -185,12 +191,24 @@ def level(ef, u, lev, col="EFTOTLT"):
 
 
 def finance(pub, priv):
-    """{unitid: (endowment, revenue, expenses, net tuition)}"""
+    """{unitid: (endowment, revenue, expenses, net tuition, aux revenue, investment return, long-term debt)}"""
     out = {}
-    for u, r in table(pub, ["F1H02", "F1D01", "F1D02", "F1B01"]).items():
-        out[u] = (num(r, "F1H02"), num(r, "F1D01", True), num(r, "F1D02"), num(r, "F1B01"))
-    for u, r in table(priv, ["F2H02", "F2B01", "F2B02", "F2D01"]).items():
-        out[u] = (num(r, "F2H02"), num(r, "F2B01", True), num(r, "F2B02"), num(r, "F2D01"))
+    for u, r in table(pub, ["F1H02", "F1D01", "F1D02", "F1B25", "F1C191", "F1B01", "F1B05", "F1B17", "F1A10"]).items():
+        rev = num(r, "F1D01", True)
+        if rev is None:
+            rev = num(r, "F1B25", True)
+        exp = num(r, "F1D02")
+        if exp is None:
+            exp = num(r, "F1C191")
+        out[u] = (num(r, "F1H02"), rev, exp, num(r, "F1B01"), num(r, "F1B05"), num(r, "F1B17", True), num(r, "F1A10"))
+    for u, r in table(priv, ["F2H02", "F2B01", "F2B02", "F2D16", "F2E131", "F2D01", "F2D12", "F2D10", "F2A03A"]).items():
+        rev = num(r, "F2B01", True)
+        if rev is None:
+            rev = num(r, "F2D16", True)
+        exp = num(r, "F2B02")
+        if exp is None:
+            exp = num(r, "F2E131")
+        out[u] = (num(r, "F2H02"), rev, exp, num(r, "F2D01"), num(r, "F2D12"), num(r, "F2D10", True), num(r, "F2A03A"))
     return out
 
 
@@ -204,6 +222,23 @@ def add_money(d, years, u, fte):
     if rows:
         rev, exp = sum(r[1] for r in rows), sum(r[2] for r in rows)
         d["margin"] = (rev - exp) / rev if rev > 0 else -1
+        # Normalized operating revenue removes volatile market returns and credits a steady 4.5% endowment draw.
+        op_revs = [(r[1] - r[5]) + 0.045 * (r[0] or 0) if r[5] is not None else r[1] for r in rows]
+        op_rev_sum = sum(op_revs)
+        if op_rev_sum > 0:
+            d["opMargin"] = (op_rev_sum - exp) / op_rev_sum
+    if f[1] is not None and f[2]:
+        op_rev = (f[1] - f[5]) + 0.045 * (f[0] or 0) if f[5] is not None else f[1]
+        if op_rev > 0:
+            d["opRev"] = op_rev
+            d["opExp"] = f[2]
+            if f[3] is not None:
+                d["tuitRev"] = f[3]
+            if f[4] is not None:
+                d["auxRev"] = f[4]
+            if f[6] is not None:
+                d["ltDebt"] = f[6]
+                d["debtRatio"] = div(f[6], op_rev)
     d["tuitionDep"] = div(f[3], f[2])
 
 
@@ -312,6 +347,9 @@ def build():
             inState=div(ho.get(me, 0), known) if known >= 10 else None,
             foreign=div(ho.get(90, 0), known) if known >= 10 else None,
             intl=div(level(ef, u, "1", "EFNRALT"), level(ef, u, "1")),
+            ugIntl=level(ef, u, "2", "EFNRALT") or 0,
+            gradTot=level(ef, u, "12", "EFTOTLT") or 0,
+            gradIntl=level(ef, u, "12", "EFNRALT") or 0,
             outlook=outlook(ho, hs, st), pell=pc(sfa, "UPGRNTP"), grant=pc(sfa, "UAGRNTP"), loans=pc(sfa, "UFLOANP"),
             instGrant=num(sfa.get(u), "IGRNT_A"), instGrantPct=pc(sfa, "IGRNT_P"),
             net=num(cost2.get(u), "NPGRN2" if h["CONTROL"] == "2" else "NPIST2"),
@@ -391,6 +429,7 @@ def category(s):
     r = S["overall"]
     if r is None:
         return "ungraded"
+    r = round(r)
     # Elite needs a known test score or admit rate and grad rate, and enough students for the numbers to be steady
     full = s["grad"] is not None and s["admit"] is not None
     a = full and s["ug"] >= 300 and round(S["academics"] or 0) >= ELITE_ACAD

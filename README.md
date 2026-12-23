@@ -9,8 +9,8 @@ Plain HTML, CSS and JavaScript. Preview: `python -m http.server` in this folder.
 
 ## Rebuild
 
-1. Put the source files below in `raw/` (not committed). `pdftotext` and the Python package `polars` are needed.
-2. `python scripts/build.py` writes `data/colleges.json`.
+1. Put the source files below in `raw/` (not committed). Python `polars` plus either `pdftotext` or `pymupdf` are needed.
+2. `python scripts/build.py` writes `data/colleges.json` (including 4-way UG/Grad × Domestic/Intl enrollment, normalized operating margin, auxiliary revenue, and long-term PP&E debt for the scenario stress test).
 3. `python scripts/build.py --check` grades colleges on 2018 data, compares with who has closed, and writes `data/backtest.json`.
 
 `python scripts/sports.py` rewrites `scripts/sports.json` (needs `openpyxl` and the `cfb-cross-era-sim` repo beside this one). Run it before `build.py` when sports data changes.
@@ -42,4 +42,5 @@ Weights, cutoffs and labels are at the top of `build.py` and in `category()`; ke
 - Basketball counts by revenue only. Reported sports revenue can include support from the college itself.
 - Federal data does not separate need-based from merit aid.
 - Branch campuses that report money with a main campus get no money grade.
+- Scenario stress test: IPEDS does not separate undergrad from graduate tuition revenue, nor funded PhD students from full-pay master's/professional students. International students are weighted at 1.5× average net tuition and 65%–75% of campus costs are treated as fixed short-term.
 - 2024 IPEDS files are provisional.
