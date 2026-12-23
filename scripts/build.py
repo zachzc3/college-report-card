@@ -110,17 +110,19 @@ def grade(d):
 
 
 def academics(d):
-    sat = scale(d.get("sat"), [(900, 10), (1100, 35), (1300, 65), (1450, 88), (1540, 100)])
-    adm = scale(d.get("admit"), [(.05, 100), (.2, 88), (.5, 55), (.8, 30), (1, 15)])
+    # Ceilings sit near the very best values, so the top schools don't all tie at 100.
+    if d.get("grad") is None and d.get("earn5") is None:
+        return None  # no results to judge, only who applies
+    sat = scale(d.get("sat"), [(900, 10), (1100, 35), (1300, 65), (1450, 88), (1570, 100)])
+    adm = scale(d.get("admit"), [(.03, 100), (.2, 88), (.5, 55), (.8, 30), (1, 15)])
     entry = blend([(sat, 60), (adm, 40)], .4)
     return blend([
-        (scale(d.get("grad"), [(.2, 0), (.5, 35), (.7, 62), (.85, 84), (.95, 100)]), 20),
-        (entry, 25),
-        (scale(d.get("yield"), [(.08, 0), (.2, 40), (.4, 75), (.65, 100)]), 10),
-        (scale(d.get("retention"), [(.5, 0), (.75, 40), (.9, 75), (.98, 100)]), 10),
-        (scale(d.get("earn5"), [(35000, 0), (55000, 40), (75000, 75), (100000, 100)]), 25),  # 5 years after graduating
-        (scale(d.get("work"), [(.75, 0), (.9, 60), (.96, 100)]), 10),  # working, among those not back in school
-    ], .55)
+        (scale(d.get("grad"), [(.2, 0), (.5, 35), (.7, 62), (.85, 84), (.98, 100)]), 20),
+        (entry, 35),
+        (scale(d.get("yield"), [(.08, 0), (.2, 40), (.4, 75), (.85, 100)]), 10),
+        (scale(d.get("retention"), [(.5, 0), (.75, 40), (.9, 75), (.99, 100)]), 10),
+        (scale(d.get("earn5"), [(35000, 0), (55000, 40), (75000, 75), (100000, 90), (150000, 100)]), 25),  # 5 years after graduating
+    ], .54)  # a college with only graduation, return and pay numbers (55) still counts
 
 
 def big_sports(d):

@@ -15,7 +15,7 @@ Plain HTML, CSS and JavaScript. Preview: `python -m http.server` in this folder.
 
 `python scripts/sports.py` rewrites `scripts/sports.json` (needs `openpyxl` and the `cfb-cross-era-sim` repo beside this one). Run it before `build.py` when sports data changes.
 
-`scripts/newer.json` holds newer application counts and admit rates that colleges announced themselves, each with a source. They are shown on the report card but not graded, because grades compare every college on the same year. As of December 22, 2026 it covers 101 colleges, 88 of them elite, checked against each college's own page. `admits` is used when a college gave only the number admitted. `about` marks a rounded count, and `note` marks one that isn't comparable with the federal figure, so no change is shown.
+`scripts/newer.json` holds newer application counts and admit rates that colleges announced themselves, each with a source. They are shown on the report card but not graded, because grades compare every college on the same year. As of December 22, 2026 it covers 101 colleges, 82 of them elite, checked against each college's own page. `admits` is used when a college gave only the number admitted. `about` marks a rounded count, and `note` marks one that isn't comparable with the federal figure, so no change is shown.
 
 `scripts/announced.json` is the hand-kept list of announced closures and mergers, each with a source. It is not complete.
 Weights, cutoffs and labels are at the top of `build.py` and in `category()`; keep the "How grading works" page in step with them.
@@ -44,6 +44,7 @@ Weights, cutoffs and labels are at the top of `build.py` and in `category()`; ke
 - Branch campuses that report money with a main campus get no money grade or overall grade ("Limited data"). Neither do campuses that share part of their books with a parent (`PRCH_F` 3 or 5) and either report no endowment of their own or show tuition above total spending.
 - Files load with a version number (such as `?v=3`). Raise it in `index.html` and `app.js` with each update, so visitors don't see an old copy.
 - The logo chart plots student life against academics, crossing at 78, and sorts colleges by their published label. The few that reach 78 but miss another elite rule are drawn just inside the line with a dashed outline. Logos are site icons from Google's icon service and belong to the colleges.
+- Academics score (December 22, 2026 change): ceilings were raised so top colleges no longer tie, and the share of graduates working was dropped because small gaps in it reordered the top. Its weight moved to test scores and admit rate.
 - SWOT map (`swot()` in `app.js`): strengths and weaknesses are ranked against every college with that number (60%, 75%, 90%). Opportunities, threats, admit rate and reliance on investment gains use set cutoffs that are judgment calls, listed on the Grading page. It never changes a grade. Nearby closures count only sourced closures, not mergers, within 50 miles.
 - Scenario stress test: IPEDS does not separate undergrad from graduate tuition revenue, nor funded PhD students from full-pay master's/professional students. International students are assumed to pay 1.5× what U.S. students pay (adjustable from 1× to 2×), and 65%–75% of campus costs are treated as fixed short-term.
 - 2024 IPEDS files are provisional.
