@@ -254,22 +254,73 @@ function rows(){
 const bars=(rows,max)=>{max=max||Math.max(...rows.map(r=>r[1]),1e-9);return`<div class="bars">${rows.map(([l,v,t])=>`<span>${esc(l)}</span><span><i style="width:${100*v/max}%"></i></span><span>${t}</span>`).join('')}</div>`};
 const tile=(l,v,s)=>`<div><dt>${l}</dt><dd>${v}${s?`<small>${s}</small>`:''}</dd></div>`;
 
-function signs(s){
- const up=[],dn=[];
- if(s.endowPer>=1e5)up.push(`${usd(s.endowPer)} in endowment per student, a deep cushion`);
- else if(s.endowPer!=null&&s.endowPer<15000&&!s.pub)dn.push(`Only ${usd(s.endowPer)} in endowment per student`);
- if(s.margin!=null){if(s.margin<-.02)dn.push(`Spent more than it took in over the last two years (${pct(-s.margin)} of revenue)`);else if(s.margin>.06)up.push(`Kept ${pct(s.margin)} of its revenue as surplus over two years, counting investment gains`)}
- if(s.opMargin!=null&&s.opMargin<-.02&&(s.margin==null||s.margin>=-.02))dn.push(`Normalized operating margin (excluding market gains, assuming 4.5% endowment draw) is ${chg(s.opMargin,1)}`);
- if(s.debtRatio>=0.75)dn.push(`Carries ${usd(s.ltDebt)} in long-term debt (${s.debtRatio.toFixed(2)}× annual operating revenue)`);
- if(s.tuitionDep>.7)dn.push(`Tuition covers ${pct(s.tuitionDep)} of spending, so losing students hits hard`);else if(s.tuitionDep<.3)up.push(`Tuition covers only ${pct(s.tuitionDep)} of spending`);
- if(s.ugChange<=-.12)dn.push(`Undergraduates down ${pct(-s.ugChange)} since 2018`);else if(s.ugChange>=.08)up.push(`Undergraduates up ${pct(s.ugChange)} since 2018`);
- if(s.appsChange<=-.15)dn.push(`Applications down ${pct(-s.appsChange)} since 2018`);else if(s.appsChange>=.3)up.push(`Applications up ${pct(s.appsChange)} since 2018`);
- if(s.admit<.3)up.push(`Turns away ${pct(1-s.admit)} of applicants, so it has room to admit more`);else if(s.admit>.85)dn.push(`Already admits ${pct(s.admit)} of applicants`);
- if(s.outlook<-.09)dn.push(`Its students' home states are projected to have ${pct(-s.outlook)} fewer high school graduates by 2035`);else if(s.outlook>-.01)up.push(`Its students' home states should hold steady or grow by 2035 (${chg(s.outlook)})`);
- if(s.fte<1000)dn.push(`Small: about ${n0(s.fte)} full-time students, so there is little room for error`);
- if(s.intl>.15)dn.push(`${pct(s.intl)} of all students are international, which leaves it exposed to visa changes`);
- if(!s.pub&&s.total>=3000&&s.endowPer>7.5e5)dn.push('Rich enough that it may owe the higher 4%–8% federal endowment tax tiers starting in 2026 (our estimate)');
- return[up,dn];
+// ---------- SWOT map ----------
+// Inside the college: ranked against every college with that number. Outside forces: fixed cutoffs. Levels are 1 slight, 2 clear, 3 major.
+const LEVEL=['','Slight','Clear','Major'];
+const step=(v,a,b,c)=>v==null?0:v>=c?3:v>=b?2:v>=a?1:0;
+const INSIDE=[
+ // name (as a strength|as a weakness), value, 1 if more is better or -1 if less is better, wording
+ ['Endowment',s=>s.endowPer,1,s=>`${usd(s.endowPer)} per student`],
+ ['Money left over',s=>s.margin,1,s=>Math.abs(s.margin)<.005?'About broke even over two years':s.margin<0?`Spent ${pct(-s.margin)} more than it took in over two years`:`Kept ${pct(s.margin)} of its revenue over two years, counting investment gains`],
+ ['Low reliance on tuition|Heavy reliance on tuition',s=>s.tuitionDep,-1,s=>`Tuition covers ${pct(s.tuitionDep)} of spending`],
+ ['Low debt|High debt',s=>s.debtRatio,-1,s=>s.debtRatio?`${usd(s.ltDebt)} long-term, ${s.debtRatio.toFixed(2)}× a year’s revenue`:'No long-term debt reported'],
+ ['Large size|Small size',s=>s.fte,1,s=>`About ${n0(s.fte)} full-time students`],
+ ['Enrollment trend',s=>s.ugChange,1,s=>`Undergraduates ${chg(s.ugChange)} since 2018`],
+ ['Graduation rate',s=>s.grad,1,s=>`${pct(s.grad)} finish within 6 years`],
+ ['Pay after college',s=>s.earn5,1,s=>`${usd(s.earn5)} typical pay 5 years after graduating`],
+ ['Admitted students who enroll',s=>s.yield,1,s=>`${pct(s.yield)} say yes`],
+ ['Student life',s=>s.online?null:s.S.campus,1,s=>`Graded ${s.G.campus}`]
+];
+let RANKS;
+const miles=(a,b)=>{const r=Math.PI/180,x=Math.sin((b.lat-a.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lon-a.lon)*r/2)**2;return 7918*Math.asin(Math.sqrt(x))};
+function comboDrop(s){
+ const a=SC,b=premium;SC=PRESETS.find(p=>p[0]==='combo')[2];premium=1.5;
+ const r=stress(s);SC=a;premium=b;
+ return s.S.overall==null?null:-r.delta;
+}
+function swot(s){
+ RANKS=RANKS||INSIDE.map(([,f])=>D.map(f).filter(v=>v!=null).sort((a,b)=>a-b));
+ const S=[],W=[],O=[],T=[],put=(box,lv,name,text)=>{if(lv)box.push([lv,name,text])};
+ INSIDE.forEach(([name,f,dir,text],i)=>{
+  const v=f(s);if(v==null)return;
+  const a=RANKS[i];let lo=0,eq=0;for(const x of a){if(x<v)lo++;else if(x===v)eq++;else break}
+  const [good,poor=good]=name.split('|');
+  let p=(lo+eq/2)/a.length;if(dir<0)p=1-p;
+  put(S,step(p,.6,.75,.9),good,text(s));
+  // Public colleges' endowments are often held by a separate state system, so a low one isn't counted against them.
+  if(!(name==='Endowment'&&s.pub))put(W,step(1-p,.6,.75,.9),poor,text(s));
+ });
+ if(s.margin>=0&&s.opMargin!=null)put(W,step(-s.opMargin,.02,.05,.1),'Leans on investment gains',`Without them, it would have run ${pct(-s.opMargin)} short`);
+ put(W,step(s.admit,.85,.92,.97),'Little room to admit more',`Already admits ${pct(s.admit)} of applicants`);
+ if(s.gone){put(T,3,'Closing or merged',esc(s.gone.note));return{S,W,O,T}}
+ if(s.outlook!=null){
+  put(O,step(s.outlook,.005,.03,.08),'More high school graduates',`${chg(s.outlook)} by 2035 in its students’ home states`);
+  put(T,step(-s.outlook,.02,.06,.12),'Fewer high school graduates',`${chg(s.outlook)} by 2035 in its students’ home states`);
+ }
+ if(s.appsYoy!=null){
+  put(O,step(s.appsYoy,.05,.1,.2),'Growing interest',`Applications up ${pct(s.appsYoy)} a year since 2021`);
+  put(T,step(-s.appsYoy,.02,.05,.1),'Fading interest',`Applications down ${pct(-s.appsYoy)} a year since 2021`);
+ }
+ if(s.admit!=null)put(O,step(1-s.admit,.6,.7,.85),'Room to admit more',`Turns away ${pct(1-s.admit)} of applicants`);
+ if(!s.online){
+  put(O,step(s.beyond,.15,.25,.4),'Wide reach',`${pct(s.beyond)} of U.S. freshmen come from outside the ${s.region}`);
+  // Only confirmed closures; students at merging colleges mostly stay put.
+  const near=D.filter(x=>x!==s&&x.gone&&x.gone.url&&!/merg/i.test(x.gone.note)&&!x.online&&miles(s,x)<=50),n=near.reduce((a,x)=>a+(x.ug||0),0);
+  if(near.length)put(O,step(n/Math.max(1,s.ug),0,.1,.25),'Colleges closing nearby',`${near.map(x=>esc(nm(x))).join(', ')} had ${n0(n)} undergraduates within 50 miles`);
+ }
+ put(T,step(s.intl,.05,.1,.2),'Exposed to visa changes',`${pct(s.intl)} of all students are international`);
+ const drop=comboDrop(s);
+ put(T,step(drop,8,13,18),'Hit by a combined downturn',`Outlook falls ${drop} points in the “Combined” scenario`);
+ if(!s.pub&&s.total>=3000)put(T,s.endowPer>2e6?3:s.endowPer>7.5e5?2:0,'Federal endowment tax','Rich enough that it may owe the higher 4%–8% rates starting in 2026 (my estimate)');
+ return{S,W,O,T};
+}
+function swotCard(s){
+ const m=swot(s),li=([l,n,t])=>`<li><div><b>${n}</b><span class="lv"><i class="l${l}" aria-hidden="true"><u></u><u></u><u></u></i>${LEVEL[l]}</span></div><small>${t}</small></li>`;
+ const box=(k,h,sub)=>{
+  const a=m[k].sort((x,y)=>y[0]-x[0]),more=a.slice(5);
+  return`<section class="sw ${k}"><h3>${h}</h3><p class="note">${sub}</p>${a.length?`<ul>${a.slice(0,5).map(li).join('')}</ul>`:'<p>Nothing stands out in this data.</p>'}${more.length?`<details><summary>Show ${more.length} more</summary><ul>${more.map(li).join('')}</ul></details>`:''}</section>`;
+ };
+ return`<section class="card" id="swot"><h2>SWOT map</h2><div class="swot">${box('S','Strengths','Inside the college, helping')}${box('W','Weaknesses','Inside the college, hurting')}${box('O','Opportunities','Outside forces that could help')}${box('T','Threats','Outside forces that could hurt')}</div><p class="note">Strengths and weaknesses compare it with every other college here. Opportunities and threats use set cutoffs, which are my judgment calls. This map stays the same when you move the sliders. <a href="#grades">How levels work</a></p></section>`;
 }
 const mil=v=>v>=1e6?'$'+(v/1e6).toFixed(v<1e7?1:0)+' million':usd(v);
 function lifeCard(s){
@@ -313,7 +364,7 @@ function schoolStressHTML(s){
 function school(id){
  const s=D.find(x=>x.id===+id);
  if(!s){app.innerHTML='<h1>College not found</h1><p><a href="#list">See all colleges</a></p>';return}
- const [up,dn]=signs(s),homes=s.homes||[],k=s.homeKnown||0,raceT=s.race.reduce((a,b)=>a+b,0);
+ const homes=s.homes||[],k=s.homeKnown||0,raceT=s.race.reduce((a,b)=>a+b,0);
  const hist=[2013,2018,2023,2024].map((y,i)=>[y,s.hist[i]]).filter(x=>x[1]!=null),hm=Math.max(...hist.map(x=>x[1]));
  const other=homes.filter(h=>h[0]!==s.st),shown=other.slice(0,10);
  document.title=nm(s)+' – College Report Card';
@@ -321,11 +372,11 @@ function school(id){
  <section class="card"><div class="head"><img alt="" src="https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(s.web.split('/')[0])}" onerror="this.remove()"><div><h1>${esc(nm(s))}</h1><p>${esc(s.city)}, <a href="#state/${s.st}">${STATES[s.st]}</a> · ${s.pub?'Public':'Private nonprofit'}${s.hbcu?' · HBCU':''} · <a href="https://${esc(s.web)}" rel="noopener">${esc(s.web.split('/')[0])}</a></p></div></div>
  <p class="verdict" id="verdict"></p>${s.branch?'<p class="note">This is a branch campus. Its money is counted with the main campus, so it gets no overall grade.</p>':s.partial?'<p class="note">This campus reports only part of its money and shares the rest with a parent school or system, so it gets no overall grade.</p>':''}<p><button id="cmp"></button></p></section>
  <section class="card"><dl>${tile('Endowment',usd(s.endow),s.endowPer!=null?usd(s.endowPer)+' per student':s.branch?'Held by the main campus':s.federal?'Federally funded':'Not reported')}${tile('Undergraduates',n0(s.ug),`${n0(s.total)} with graduate students`)}${tile('Applicants',n0(s.apps),s.apps!=null?`${chg(s.appsChange)} since 2018`:'Open admission or not reported')}${tile('Admitted',pct(s.admit),s.yield!=null?`${pct(s.yield)} of those enroll`:'')}${tile('Graduate in 6 years',pct(s.grad),s.pellGrad!=null?`${pct(s.pellGrad)} of Pell students`:'')}${tile('Typical earnings',usd(s.earn),'10 years after starting')}</dl>${newerLine(s)}</section>
+ ${swotCard(s)}
  ${scenBox(()=>{},true)}
  <section class="card"><h2>Undergrad vs. grad, debt &amp; stress test</h2><div id="sc-detail"></div></section>
  <div class="two"><section class="card"><h2>Grades</h2>${subjects(s)}<p class="note">Graded on a curve against every college here. <a href="#grades">How grading works</a></p></section>
- <section class="card"><h2>What helps and what hurts</h2><h3>Helps</h3>${up.length?`<ul class="pm">${up.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<p>Nothing stands out.</p>'}<h3>Hurts</h3>${dn.length?`<ul class="pm">${dn.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<p>Nothing stands out.</p>'}
- <h3>Undergraduates each fall</h3><div class="cols">${hist.map(([y,v])=>`<div><b>${n0(v)}</b><i style="height:${Math.max(1,105*v/hm)}px"></i>${y}</div>`).join('')}</div></section></div>
+ <section class="card"><h2>Undergraduates each fall</h2><div class="cols">${hist.map(([y,v])=>`<div><b>${n0(v)}</b><i style="height:${Math.max(1,105*v/hm)}px"></i>${y}</div>`).join('')}</div></section></div>
  ${lifeCard(s)}
  <section class="card"><h2>Where freshmen come from</h2>${k>=10?`<div class="two" style="margin:0"><div class="map"><div id="map"></div><p class="pick" id="pick" aria-live="polite">Tap a state for its count.</p><div class="key" id="key"></div></div>
  <div>${bars([['In state',s.inState,pct(s.inState)],['Other states',Math.max(0,1-s.inState-s.foreign),pct(Math.max(0,1-s.inState-s.foreign))],['International',s.foreign,pct(s.foreign)]],1)}<h3>Top other states</h3>${shown.length?bars(shown.map(([a,v])=>[STATES[a],v,n0(v)])):'<p>None reported.</p>'}</div></div><p class="note">First-time undergraduates in fall 2024 whose home was reported (${n0(k)}). U.S. territories count with other states.</p>`:'<p>Too few students reported to show.</p>'}</section>
@@ -359,6 +410,7 @@ function grades(){
  app.innerHTML=`<div class="prose"><h1>How grading works</h1><p>Every college gets six grades. Four of them make up its <b>outlook</b>: how well it can take a drop in students. The other two decide whether it is elite. The weights are my judgment calls, so here they are.</p>
  <section class="card"><h2>Outlook (0 to 100)</h2><table><tr><th scope="row">Money, 40%</th><td>Endowment per student, revenue against spending over two years, and how much of its spending tuition has to cover.</td></tr><tr><th scope="row">Demand, 30%</th><td>Change in undergraduates and applications since 2018, and how selective it is.</td></tr><tr><th scope="row">Size, 20%</th><td>Small colleges close far more often.</td></tr><tr><th scope="row">Future students, 10%</th><td>Projected change in high school graduates by 2035 in the states its freshmen actually come from.</td></tr></table></section>
  <section class="card"><h2>Scenario stress test</h2><p>The scenario sliders split each college's enrollment into four federal buckets: U.S. undergrads, international undergrads, U.S. graduate students, and international graduate students (IPEDS fall 2024).</p><table><tr><th scope="row">Operating margin</th><td>Strips volatile investment gains out of FY24 revenue and credits a steady 4.5% endowment draw, so bull-market gains don't mask a tight operating budget.</td></tr><tr><th scope="row">Tuition &amp; dorms</th><td>International students are assumed to pay 1.5× what U.S. students pay (they receive less aid). You can change that from 1× to 2×. Auxiliary/dorm revenue scales with undergraduate enrollment, not grad enrollment.</td></tr><tr><th scope="row">Fixed costs &amp; debt</th><td>When enrollment drops, 65% of expenses are treated as fixed in the short run — rising to 75% for colleges carrying heavy long-term PP&amp;E/bond debt relative to operating revenue.</td></tr><tr><th scope="row">Selectivity backfill</th><td>When enabled, highly selective colleges (under 15% admit rate) backfill up to 92% of lost domestic undergrad seats from their waitlist; open-admission schools absorb the full drop. International grad programs backfill far less easily.</td></tr></table><p class="note">Limits: Federal IPEDS files do not separate undergrad from graduate tuition revenue, nor do they separate funded PhD students (who receive stipends) from full-pay professional or master's students. Treat scenario scores as directional stress tests, not audited forecasts.</p></section>
+ <section class="card"><h2>SWOT map</h2><p>Each college page sorts its numbers into strengths, weaknesses, opportunities and threats. Every item gets a level: slight, clear or major.</p><table><tr><th scope="row">Strengths and weaknesses</th><td>Compared with every college here. Better than 60% is slight, 75% is clear and 90% is major; weaknesses work the same way in reverse. Two are set cutoffs instead: admitting 85%, 92% or 97% of applicants, and running 2%, 5% or 10% short without investment gains.</td></tr><tr><th scope="row">Opportunities</th><td>High school graduates growing 0.5%, 3% or 8% by 2035. Applications growing 5%, 10% or 20% a year. Turning away 60%, 70% or 85% of applicants. 15%, 25% or 40% of freshmen from outside its region. Confirmed closures within 50 miles, by how many undergraduates they had: any, 10% or 25% of this college's own.</td></tr><tr><th scope="row">Threats</th><td>High school graduates falling 2%, 6% or 12% by 2035. Applications falling 2%, 5% or 10% a year. 5%, 10% or 20% international students. Losing 8, 13 or 18 outlook points in the “Combined” scenario. A possible higher endowment tax is clear, or major above $2 million per student.</td></tr></table><p class="note">The cutoffs are my judgment calls. The map does not change any grade. A missing number is left out, so a short list can mean little data. Public colleges are not marked down for a small endowment, because a separate state system often holds the money.</p></section>
  <section class="card"><h2>Elite or not</h2><table><tr><th scope="row">Academics</th><td>Test scores and admit rate 25%, pay five years after graduating 25%, graduation rate 20%, admitted students who enroll (yield) 10%, freshmen who return 10%, share of graduates working 10%. Elite is 78 or more.</td></tr><tr><th scope="row">Student life</th><td>A college's best two of three tests, 65%: big-time men's football or basketball, Greek life, and living on campus. The rest is freshmen from outside its region 12%, yearly growth in applicants since 2021 12%, and number of applicants 11%. Elite is 78 or more, and a college without big-time sports also needs at least 25% of students in Greek life.</td></tr></table><p class="note">Pay depends a lot on major, so this favors engineering and business schools over arts and liberal arts colleges. Job numbers cover only students who got federal aid; where they are missing, the other measures count for more. Reputation is not graded, because there is no free data on it for every college.</p><p class="note">Sports counts only men's football and men's basketball, by the money they bring in and average football crowds, so Ivy League teams score zero. One strength alone is not enough: Harvard houses nearly everyone but has no Greek life or big-time sports. Greek numbers cover about 330 colleges. Where they are missing, the grade uses the other two tests, so a college with strong Greek life we can't see may be graded too low.</p><p class="note">Elite labels also need an outlook of 55 or more.</p></section>
  <section class="card"><h2>Does it work?</h2><p>I scored private colleges using only 2018 enrollment and finances, then checked which had closed, merged or announced it by December 2026.</p><table><tr><th>2018 score</th><th>Colleges</th><th>Closed or merged</th></tr>${b}</table><p class="note">A college that closed had scored lower than one that survived ${pct(BT.auc)} of the time (a coin flip would be 50%). I knew about some of these closures when I set the weights, and the student projections are from 2024, so real forecasts will be less accurate. Most colleges with low scores are still open.</p></section>
  <section class="card"><h2>What's missing</h2><ul class="pm"><li>An overall grade for branch campuses and others that share their books with a parent school. They are marked “Limited data.”</li><li>Mostly two-year colleges, for-profits, U.S. territories, and colleges with under 100 undergraduates.</li><li>Need-based aid on its own. Pell share stands in for it.</li><li>Money raised by separate state university systems, which can make a public campus look poorer than it is.</li><li>Changes after fall 2024, except announced closures I found. That list is not complete.</li><li>Mergers can look like enrollment growth.</li></ul></section>

@@ -43,5 +43,6 @@ Weights, cutoffs and labels are at the top of `build.py` and in `category()`; ke
 - Federal data does not separate need-based from merit aid.
 - Branch campuses that report money with a main campus get no money grade or overall grade ("Limited data"). Neither do campuses that share part of their books with a parent (`PRCH_F` 3 or 5) and either report no endowment of their own or show tuition above total spending.
 - Files load with a version number (such as `?v=3`). Raise it in `index.html` and `app.js` with each update, so visitors don't see an old copy.
+- SWOT map (`swot()` in `app.js`): strengths and weaknesses are ranked against every college with that number (60%, 75%, 90%). Opportunities, threats, admit rate and reliance on investment gains use set cutoffs that are judgment calls, listed on the Grading page. It never changes a grade. Nearby closures count only sourced closures, not mergers, within 50 miles.
 - Scenario stress test: IPEDS does not separate undergrad from graduate tuition revenue, nor funded PhD students from full-pay master's/professional students. International students are assumed to pay 1.5× what U.S. students pay (adjustable from 1× to 2×), and 65%–75% of campus costs are treated as fixed short-term.
 - 2024 IPEDS files are provisional.
