@@ -109,6 +109,41 @@ def grade(d):
     return money, demand, supply, size, blend([(money, 40), (demand, 30), (supply, 10), (size, 20)], .55)
 
 
+def majors():
+    """Bachelor's pay five years out by major: ({cip: [name, national pay]}, {unitid: {rows, of, hidden, payVs, enough}})."""
+    cols = ["UNITID", "MAIN", "CIPCODE", "CIPDESC", "CREDLEV", "IPEDSCOUNT1", "IPEDSCOUNT2", "EARN_COUNT_WNE_5YR", "EARN_MDN_5YR", "EARN_MDN_5YR_NAT"]
+    with zipfile.ZipFile(RAW / "Most-Recent-Cohorts-Field-of-Study_10152026.zip") as z:
+        df = pl.read_csv(io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith(".csv")))), infer_schema_length=0, columns=cols, encoding="utf8-lossy")
+    names, schools = {}, {}
+    # Branch campuses (MAIN 0) repeat the main campus's pay, so they are left out.
+    for r in df.filter((pl.col("CREDLEV") == "3") & (pl.col("MAIN") == "1")).to_dicts():
+        s = schools.setdefault(r["UNITID"], dict(rows=[], of=0, deg=0, known=0, people=0, ratio=0))
+        deg = (num(r, "IPEDSCOUNT1") or 0) + (num(r, "IPEDSCOUNT2") or 0)  # degrees in the two latest years
+        s["deg"] += deg
+        s["of"] += deg > 0
+        pay, nat, n = num(r, "EARN_MDN_5YR"), num(r, "EARN_MDN_5YR_NAT"), num(r, "EARN_COUNT_WNE_5YR")
+        if pay and nat and n:
+            names[r["CIPCODE"]] = [re.sub(r"^Registered Nursing,.*", "Registered Nursing", r["CIPDESC"].strip().rstrip(".")), int(nat)]
+            s["rows"].append((deg, r["CIPCODE"], int(pay)))
+            s["known"] += deg
+            s["people"] += n
+            s["ratio"] += n * pay / nat
+    for s in schools.values():
+        s["rows"].sort(key=lambda x: (-x[0], x[1]))
+        s["payVs"] = div(s["ratio"], s["people"])  # 1.2 = 20% more than the same majors nationally, weighted by graduates
+        cov = div(s["known"], s["deg"]) or 0
+        s["enough"] = s["people"] >= 50 and (cov >= .6 or cov >= 1 / 3 and len(s["rows"]) >= 3)
+    return names, schools
+
+
+def pay_score(d):
+    """Half overall pay, half pay against the same majors nationally. Overall pay alone where too few majors are reported."""
+    raw = scale(d.get("earn5"), [(35000, 0), (55000, 40), (75000, 75), (100000, 90), (150000, 100)])
+    # These points were set so the two halves are spread out about the same way.
+    same = scale(d.get("payVs"), [(.62, 0), (.9, 40), (1.11, 75), (1.41, 90), (1.7, 100)])
+    return blend([(raw, 50), (same, 50)])
+
+
 def academics(d):
     # Ceilings sit near the very best values, so the top schools don't all tie at 100.
     if d.get("grad") is None and d.get("earn5") is None:
@@ -121,7 +156,7 @@ def academics(d):
         (entry, 35),
         (scale(d.get("yield"), [(.08, 0), (.2, 40), (.4, 75), (.85, 100)]), 10),
         (scale(d.get("retention"), [(.5, 0), (.75, 40), (.9, 75), (.99, 100)]), 10),
-        (scale(d.get("earn5"), [(35000, 0), (55000, 40), (75000, 75), (100000, 90), (150000, 100)]), 25),  # 5 years after graduating
+        (pay_score(d), 25),  # 5 years after graduating
     ], .54)  # a college with only graduation, return and pay numbers (55) still counts
 
 
@@ -320,6 +355,7 @@ def build():
         sc = pl.read_csv(io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith(".csv")))), infer_schema_length=0,
                          columns=["UNITID", "MD_EARN_WNE_P10", "GRAD_DEBT_MDN", "MD_EARN_WNE_5YR", "COUNT_WNE_5YR", "COUNT_NWNE_5YR"], encoding="utf8-lossy")
     sc = {r["UNITID"]: r for r in sc.to_dicts()}
+    cips, field = majors()
     fte = {u: num(r, "FTE") or 0 for u, r in drv.items()}
     covered = dict(fte)  # students covered by each finance report: a main campus may report for its branches
     for u, r in flags.items():
@@ -377,6 +413,12 @@ def build():
             v = num(c, f"TUITION{t}")
             d[k] = v + (num(c, f"FEE{t}") or 0) if v is not None else None
         branch = flags.get(u, {}).get("PRCH_F") == "2"
+        m = field.get(u)
+        if m and m["rows"] and not branch:
+            d["majors"] = [[c, p] for _, c, p in m["rows"][:12]]  # biggest first
+            d["majorsKnown"], d["majorsOf"] = len(m["rows"]), max(m["of"], len(m["rows"]))
+            if m["enough"]:
+                d["payVs"] = m["payVs"]
         online = (num(drv.get(u), "PCUDEEXC") or 0) >= 80  # share of undergraduates who only study online
         federal = h["INSTNM"].startswith("United States") and "Academy" in h["INSTNM"]  # paid for by Congress
         if not branch and not federal:
@@ -424,7 +466,7 @@ def build():
             if s[k] is None or s[k] == []:
                 del s[k]
     out.sort(key=lambda s: s["name"])
-    (ROOT / "data" / "colleges.json").write_text(json.dumps({"hs": hs, "schools": out}, separators=(",", ":"), ensure_ascii=False), encoding="utf8")
+    (ROOT / "data" / "colleges.json").write_text(json.dumps({"hs": hs, "majors": {c: cips[c] for c in sorted({m[0] for s in out for m in s.get("majors", [])})}, "schools": out}, separators=(",", ":"), ensure_ascii=False), encoding="utf8")
     report(out)
 
 

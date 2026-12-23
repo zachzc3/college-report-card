@@ -118,6 +118,8 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.45rem .
 #qtip{position:absolute;z-index:5;width:15.5rem;max-width:100%;padding:.6rem .75rem;background:var(--paper);border:1px solid var(--accent);border-radius:4px;box-shadow:0 4px 14px #0004;font-size:.88rem;line-height:1.45}#qtip .v{display:block}#qtip a{display:inline-block;padding:.45rem 0 .1rem;font-weight:600}
 .qlist{padding:.3rem 1rem;margin-bottom:.5rem}.qlist summary{padding:.65rem 0;cursor:pointer}.qlist summary span{color:var(--soft)}
 @media(max-width:760px){.qcard{padding:.7rem .5rem}.qh button{font-size:.85rem}.ql{padding:1px;border-radius:3px}}
+.mj{table-layout:fixed}.mj th:first-child,.mj td:first-child{width:46%;overflow-wrap:anywhere}.mj .up{color:var(--good);font-weight:600}.mj .dn{color:var(--bad);font-weight:600}.mjm summary{padding:.65rem 0;cursor:pointer;color:var(--accent);font-weight:600}.mj td:last-child,.mj th:last-child{padding-right:0}
+@media(max-width:760px){.mj{font-size:.86rem}.mj th{font-size:.78rem}.mj th:first-child,.mj td:first-child{width:38%}}
 .mob-stat,#sc-pick{display:none}
 .scen-more>summary{padding:.6rem 0;cursor:pointer;font-weight:600}
 @media(min-width:761px){.scen-more[open]>summary{display:none}}

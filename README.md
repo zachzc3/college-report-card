@@ -15,7 +15,7 @@ Plain HTML, CSS and JavaScript. Preview: `python -m http.server` in this folder.
 
 `python scripts/sports.py` rewrites `scripts/sports.json` (needs `openpyxl` and the `cfb-cross-era-sim` repo beside this one). Run it before `build.py` when sports data changes.
 
-`scripts/newer.json` holds newer application counts and admit rates that colleges announced themselves, each with a source. They are shown on the report card but not graded, because grades compare every college on the same year. As of December 22, 2026 it covers 101 colleges, 82 of them elite, checked against each college's own page. `admits` is used when a college gave only the number admitted. `about` marks a rounded count, and `note` marks one that isn't comparable with the federal figure, so no change is shown.
+`scripts/newer.json` holds newer application counts and admit rates that colleges announced themselves, each with a source. They are shown on the report card but not graded, because grades compare every college on the same year. As of December 22, 2026 it covers 101 colleges, 80 of them elite, checked against each college's own page. `admits` is used when a college gave only the number admitted. `about` marks a rounded count, and `note` marks one that isn't comparable with the federal figure, so no change is shown.
 
 `scripts/announced.json` is the hand-kept list of announced closures and mergers, each with a source. It is not complete.
 Weights, cutoffs and labels are at the top of `build.py` and in `category()`; keep the "How grading works" page in step with them.
@@ -26,6 +26,7 @@ Weights, cutoffs and labels are at the top of `build.py` and in `category()`; ke
   HD2024, HD2025, IC2024, IC2025, EF2024A, EF2024C, EF2024D, ADM2024, F2324_F1A, F2324_F2, SFA2324, COST1_2024, COST2_2024, DRVEF2024, DRVGR2024, FLAGS2024.
   Older ones from `https://nces.ed.gov/ipeds/datacenter/data/NAME.zip`: HD2018, EF2013A, EF2018A, EF2018C, EF2023A, ADM2018 to ADM2023, F1718_F1A, F1718_F2, F2223_F1A, F2223_F2.
 - [College Scorecard](https://collegescorecard.ed.gov/data/), most recent institution file (Nov 2, 2026): earnings, and share of graduates working five years out.
+- College Scorecard field of study file (Oct 15, 2026), saved as `raw/Most-Recent-Cohorts-Field-of-Study_10152026.zip`: median pay five years after a bachelor's degree by major, here and nationally.
 - [WICHE, Knocking at the College Door, 11th edition (2024)](https://www.wiche.edu/knocking/): high school graduates by state (saved as `raw/wiche.pdf`).
 - [BestColleges closure list](https://www.bestcolleges.com/research/closed-colleges-list-statistics-major-closures/) and the links in `announced.json`.
 - State shapes: [us-atlas](https://github.com/topojson/us-atlas), drawn with d3-geo. College icons: Google's favicon service.
@@ -45,6 +46,7 @@ Weights, cutoffs and labels are at the top of `build.py` and in `category()`; ke
 - Files load with a version number (such as `?v=3`). Raise it in `index.html` and `app.js` with each update, so visitors don't see an old copy.
 - The logo chart plots student life against academics, crossing at 78, and sorts colleges by their published label. The few that reach 78 but miss another elite rule are drawn just inside the line with a dashed outline. Logos are site icons from Google's icon service and belong to the colleges.
 - Academics score (December 22, 2026 change): ceilings were raised so top colleges no longer tie, and the share of graduates working was dropped because small gaps in it reordered the top. Its weight moved to test scores and admit rate.
+- Pay score: half overall pay, half pay against the same majors nationally (`payVs`, weighted by graduates). `payVs` needs at least 50 graduates and pay for a third of the degrees with 3 or more majors, or for 60%. Otherwise overall pay counts alone. Branch campuses repeat the main campus's figures, so they are left out.
 - SWOT map (`swot()` in `app.js`): strengths and weaknesses are ranked against every college with that number (60%, 75%, 90%). Opportunities, threats, admit rate and reliance on investment gains use set cutoffs that are judgment calls, listed on the Grading page. It never changes a grade. Nearby closures count only sourced closures, not mergers, within 50 miles.
 - Scenario stress test: IPEDS does not separate undergrad from graduate tuition revenue, nor funded PhD students from full-pay master's/professional students. International students are assumed to pay 1.5× what U.S. students pay (adjustable from 1× to 2×), and 65%–75% of campus costs are treated as fixed short-term.
 - 2024 IPEDS files are provisional.
