@@ -34,7 +34,7 @@ Weights, cutoffs and labels are at the top of `build.py` and in `category()`; ke
 
 ## Known limits
 
-- Student life is the best two of: big-time men's football or basketball (revenue and football crowds), Greek life, dorm space. Plus out-of-region freshmen, applicant growth and applicant count.
+- Student life is the best two of: big-time men's football or basketball (revenue and football crowds), Greek life, dorm space. Plus out-of-region freshmen, applicant growth and applicant count. Without big-time sports, the elite label also needs at least 25% in Greek life.
 - Greek life is known for about 330 colleges. The rest are graded on the other two tests and may come out too low.
 - Nobody publishes applicants by home state, so freshmen stand in for them.
 - Basketball counts by revenue only. Reported sports revenue can include support from the college itself.

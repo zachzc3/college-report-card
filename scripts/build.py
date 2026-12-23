@@ -379,6 +379,7 @@ def build():
 
 
 ELITE_ACAD, ELITE_CAMPUS, SAFE, WATCH = 78, 78, 55, 40
+BIG_SPORTS, GREEK_BAR = 50, .25  # without big-time sports, elite student life needs this share in Greek life
 
 
 def category(s):
@@ -391,7 +392,7 @@ def category(s):
     # Elite needs a known test score or admit rate and grad rate, and enough students for the numbers to be steady
     full = s["grad"] is not None and s["admit"] is not None
     a = full and s["ug"] >= 300 and round(S["academics"] or 0) >= ELITE_ACAD
-    c = full and s["ug"] >= 1000 and round(S["campus"] or 0) >= ELITE_CAMPUS
+    c = full and s["ug"] >= 1000 and round(S["campus"] or 0) >= ELITE_CAMPUS and (big_sports(s) >= BIG_SPORTS or (s["greek"] or 0) >= GREEK_BAR)
     if r >= SAFE and (a or c):
         return "both" if a and c else "academics" if a else "campus"
     return "solid" if r >= SAFE else "watch" if r >= WATCH else "trouble"
