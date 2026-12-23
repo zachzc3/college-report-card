@@ -109,6 +109,15 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.45rem .
 .lv .l1 u:first-child,.lv .l2 u:not(:last-child),.lv .l3 u{background:var(--c);box-shadow:none}
 .sw summary{padding:.65rem 0;cursor:pointer;color:var(--accent);font-weight:600}
 @media(max-width:760px){.swot{grid-template-columns:minmax(0,1fr)}}
+.qfind{display:flex;gap:.5rem;margin-bottom:.7rem}.qfind button{flex:none}.qfind input{flex:1 1 200px;min-width:0;max-width:24rem}[hidden]{display:none!important}
+.qh{display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin:.35rem 0 .35rem 30px}.qh button{padding:.3rem .5rem;line-height:1.2}.qh span{color:var(--soft)}.qh button[aria-pressed=true]{background:var(--accent);color:var(--paper);border-color:var(--accent)}.qh [aria-pressed=true] span{color:inherit}
+#quad{position:relative}#quad svg{display:block;position:absolute;inset:0}#quad rect{fill:var(--paper)}#quad .q-both{fill:var(--h1);opacity:.6}#quad .q-academics,#quad .q-campus{fill:var(--h0);opacity:.7}
+#quad line{stroke:var(--line);stroke-width:1;opacity:.6}#quad line.cut{stroke:var(--accent);stroke-width:2;opacity:1}#quad text{fill:var(--soft);font-size:11px}#quad .ax{font-weight:600}.qd circle{fill:var(--soft);opacity:.38}
+.ql{position:absolute;display:grid;place-items:center;min-height:0;padding:2px;border-radius:5px;background:#fff;color:#14261f;border:1px solid var(--line);overflow:hidden;font:700 .8rem "Zilla Slab",serif;touch-action:manipulation}.ql img{width:100%;height:100%;object-fit:contain;display:block}
+.ql.edge{border:1.5px dashed var(--warn)}.ql.on,.ql:hover,.ql:focus-visible{z-index:3;outline:3px solid var(--blue);outline-offset:0}
+#qtip{position:absolute;z-index:5;width:15.5rem;max-width:100%;padding:.6rem .75rem;background:var(--paper);border:1px solid var(--accent);border-radius:4px;box-shadow:0 4px 14px #0004;font-size:.88rem;line-height:1.45}#qtip .v{display:block}#qtip a{display:inline-block;padding:.45rem 0 .1rem;font-weight:600}
+.qlist{padding:.3rem 1rem;margin-bottom:.5rem}.qlist summary{padding:.65rem 0;cursor:pointer}.qlist summary span{color:var(--soft)}
+@media(max-width:760px){.qcard{padding:.7rem .5rem}.qh button{font-size:.85rem}.ql{padding:1px;border-radius:3px}}
 .mob-stat,#sc-pick{display:none}
 .scen-more>summary{padding:.6rem 0;cursor:pointer;font-weight:600}
 @media(min-width:761px){.scen-more[open]>summary{display:none}}

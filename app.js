@@ -369,7 +369,7 @@ function school(id){
  const other=homes.filter(h=>h[0]!==s.st),shown=other.slice(0,10);
  document.title=nm(s)+' – College Report Card';
  app.innerHTML=`<a class="back" href="#list">← All colleges</a>
- <section class="card"><div class="head"><img alt="" src="https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(s.web.split('/')[0])}" onerror="this.remove()"><div><h1>${esc(nm(s))}</h1><p>${esc(s.city)}, <a href="#state/${s.st}">${STATES[s.st]}</a> · ${s.pub?'Public':'Private nonprofit'}${s.hbcu?' · HBCU':''} · <a href="https://${esc(s.web)}" rel="noopener">${esc(s.web.split('/')[0])}</a></p></div></div>
+ <section class="card"><div class="head"><img alt="" src="${logo(s)}" onerror="this.remove()"><div><h1>${esc(nm(s))}</h1><p>${esc(s.city)}, <a href="#state/${s.st}">${STATES[s.st]}</a> · ${s.pub?'Public':'Private nonprofit'}${s.hbcu?' · HBCU':''} · <a href="https://${esc(s.web)}" rel="noopener">${esc(s.web.split('/')[0])}</a></p></div></div>
  <p class="verdict" id="verdict"></p>${s.branch?'<p class="note">This is a branch campus. Its money is counted with the main campus, so it gets no overall grade.</p>':s.partial?'<p class="note">This campus reports only part of its money and shares the rest with a parent school or system, so it gets no overall grade.</p>':''}<p><button id="cmp"></button></p></section>
  <section class="card"><dl>${tile('Endowment',usd(s.endow),s.endowPer!=null?usd(s.endowPer)+' per student':s.branch?'Held by the main campus':s.federal?'Federally funded':'Not reported')}${tile('Undergraduates',n0(s.ug),`${n0(s.total)} with graduate students`)}${tile('Applicants',n0(s.apps),s.apps!=null?`${chg(s.appsChange)} since 2018`:'Open admission or not reported')}${tile('Admitted',pct(s.admit),s.yield!=null?`${pct(s.yield)} of those enroll`:'')}${tile('Graduate in 6 years',pct(s.grad),s.pellGrad!=null?`${pct(s.pellGrad)} of Pell students`:'')}${tile('Typical earnings',usd(s.earn),'10 years after starting')}</dl>${newerLine(s)}</section>
  ${swotCard(s)}
@@ -495,19 +495,86 @@ function compare(ids){
   $('#hits').onclick=e=>{const b=e.target.closest('button');if(b){CMP.push(+b.dataset.a);set()}}}
 }
 let listY=0,last='';
+// ---------- Four-part logo chart: student life across, academics up, crossing at the elite cutoff ----------
+const QUAD={academics:['Elite academics',0,1],both:['Elite both',1,1],neither:['Neither',0,0],campus:['Elite student life',1,0]};
+const quadOf=s=>QUAD[s.cat]?s.cat:'neither';
+// The scale is squeezed below 45, where there are few logos, and 78 always sits in the middle.
+const QX=[[0,0],[30,.05],[45,.14],[78,.5],[94,1]],QY=[[0,0],[30,.05],[45,.14],[78,.5],[100,1]];
+// These have no reliable icon at their listed address.
+const ICON={'www.miami.edu':'miamihurricanes.com','www.usna.edu':'navysports.com','new.trinity.edu':'trinity.edu','www.duq.edu':'goduquesne.com','www.washcoll.edu':'washingtoncollegesports.com'};
+const logo=s=>{const d=s.web.split('/')[0];return`https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(ICON[d]||d)}`};
+let qW=0,qZoom='',qPick=null,qAll,qRank;
+const edgeCase=s=>s.S.campus>=78&&!QUAD[quadOf(s)][1]||s.S.academics>=78&&!QUAD[quadOf(s)][2];
+function chartPage(){
+ if(!qAll){
+  qAll=D.filter(s=>s.S.academics!=null&&s.S.campus!=null&&!s.gone);
+  const rk=k=>{const a=D.map(s=>s.S[k]).filter(v=>v!=null);return v=>`#${n0(1+a.filter(x=>x>v).length)} of ${n0(a.length)}`};
+  qRank={a:rk('academics'),c:rk('campus')};
+ }
+ const by=k=>qAll.filter(s=>quadOf(s)===k),sum=s=>s.S.academics+s.S.campus,edge=qAll.filter(edgeCase);
+ const order={both:sum,academics:s=>s.S.academics,campus:s=>s.S.campus,neither:sum};
+ const list=k=>{const a=by(k).sort((x,y)=>order[k](y)-order[k](x)||sum(y)-sum(x)),n=k==='neither'?25:a.length;
+  return`<details class="card qlist"><summary><b>${QUAD[k][0]}</b> <span>${k==='neither'?`closest ${n} of ${n0(a.length)}`:n}</span></summary><table class="st"><thead><tr><th>College</th><th>Academics</th><th>Student life</th></tr></thead><tbody>${a.slice(0,n).map(s=>`<tr><td><a href="#school/${s.id}">${esc(nm(s))}</a></td><td>${s.S.academics}</td><td>${s.S.campus}</td></tr>`).join('')}</tbody></table></details>`};
+ const btn=k=>`<button type="button" data-z="${k}" aria-pressed="false"><b>${QUAD[k][0]}</b> <span>${n0(by(k).length)}</span></button>`;
+ document.title='Elite chart – College Report Card';
+ app.innerHTML=`<h1>Who is elite, and at what?</h1><p class="lede">Higher means stronger academics. Farther right means stronger student life. The lines cross at 78, the elite cutoff. Tap a section’s name to zoom in, or a logo for its scores.</p>
+ <section class="card qcard"><div class="qfind"><input id="qf" list="qn" placeholder="Find a college" aria-label="Find a college on the chart"><datalist id="qn">${qAll.map(s=>`<option value="${esc(nm(s))}">`).join('')}</datalist><button type="button" id="qback" hidden>Show all</button></div>
+ <div class="qh">${btn('academics')}${btn('both')}</div><div id="quad"></div><div class="qh">${btn('neither')}${btn('campus')}</div>
+ <p class="note" id="qnote"></p><p class="note">${edge.length} colleges reach 78 in student life but miss another elite rule, usually 25% in Greek life when there are no big-time sports. They sit just left of the line with a dashed outline.</p><p class="note">Logos are nudged apart so they don’t cover each other, so use the scores for exact places. Each half of an axis has its own scale. ${n0(D.length-qAll.length)} colleges are left out because they are closing or are missing a score. The scenario sliders don’t change this chart. <a href="#grades">How grading works</a></p></section>
+ <h2>The same colleges as lists</h2>${['both','academics','campus','neither'].map(list).join('')}`;
+ app.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{qZoom=qZoom===b.dataset.z?'':b.dataset.z;qPick=null;drawQuad()});
+ $('#qback').onclick=()=>{qZoom='';qPick=null;drawQuad()};
+ $('#qf').onchange=e=>{const v=e.target.value.trim().toLowerCase();if(!v)return;const s=qAll.find(s=>nm(s).toLowerCase()===v)||qAll.filter(s=>s.hay.includes(v)).sort((a,b)=>b.ug-a.ug)[0];if(!s){$('#qtip').hidden=true;$('#qnote').textContent='No college on this chart matches that name.';return}if(qZoom)qZoom=quadOf(s);qPick=s.id;drawQuad()};
+ qPick=null;drawQuad();
+}
+function drawQuad(){
+ const el=$('#quad');if(!el)return;
+ const W=el.clientWidth,small=W<650,L=30,B=36,H=small?(qZoom?460:640):Math.round(Math.min(W*.72,780)),w=W-L-2,h=H-B-2,z=qZoom&&QUAD[qZoom];
+ const px=v=>{const f=scale(v,QX);return L+w*(z?f*2-z[1]:f)},py=v=>{const f=scale(v,QY);return 2+h*(1-(z?f*2-z[2]:f))};
+ const pool=z?qAll.filter(s=>quadOf(s)===qZoom):qAll,near=pool.filter(s=>quadOf(s)==='neither').sort((a,b)=>b.S.academics+b.S.campus-a.S.academics-a.S.campus).slice(0,z?(small?40:80):(small?8:25));
+ const show=new Set([...pool.filter(s=>quadOf(s)!=='neither'),...near]),pk=qAll.find(s=>s.id===qPick);if(pk)show.add(pk);
+ const R=(small?(z?28:17):(z?38:30))/2;
+ const box=(s,r)=>{const q=QUAD[quadOf(s)],mx=L+w/2,my=2+h/2;return[(z?L:q[1]?mx:L)+r,(z?L+w:q[1]?L+w:mx)-r,(z?2:q[2]?2:my)+r,(z?2+h:q[2]?my:2+h)-r]};
+ const fit=(s,x,y,r)=>{const b=box(s,r);return[clamp(x,b[0],b[1]),clamp(y,b[2],b[3])]};
+ const N=[...show].map(s=>{const[x,y]=fit(s,px(s.S.campus),py(s.S.academics),R+2);return{s,x,y,tx:x,ty:y}});
+ // Pull each logo toward its true place, then push overlapping ones apart.
+ const gap=2*R+(small?1:3);
+ for(let t=0;t<400;t++){
+  const k=t<300?.04:0;for(const a of N){a.x+=(a.tx-a.x)*k;a.y+=(a.ty-a.y)*k}
+  for(let i=0;i<N.length;i++)for(let j=i+1;j<N.length;j++){const a=N[i],b=N[j];let dx=b.x-a.x,dy=b.y-a.y;if(Math.abs(dx)>=gap||Math.abs(dy)>=gap)continue;let d=Math.hypot(dx,dy);if(d>=gap)continue;if(d<.01){dx=Math.cos(i*2.4+j);dy=Math.sin(i*2.4+j);d=1}const m=(gap-Math.min(d,gap-.1))/2/d;a.x-=dx*m;a.y-=dy*m;b.x+=dx*m;b.y+=dy*m}
+  for(const a of N)[a.x,a.y]=fit(a.s,a.x,a.y,R+2);
+ }
+ const dots=pool.filter(s=>!show.has(s)).map(s=>{const[x,y]=fit(s,px(s.S.campus),py(s.S.academics),3);return`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${small?1.6:2.4}"/>`}).join('');
+ const inX=v=>!z||(z[1]?v>=78:v<=78),inY=v=>!z||(z[2]?v>=78:v<=78),mx=L+w/2,my=2+h/2;
+ const tk=[30,45,60,70,78,85,94].filter(inX).map(v=>`<line x1="${px(v)}" x2="${px(v)}" y1="2" y2="${2+h}" class="${v===78?'cut':''}"/><text x="${clamp(px(v),L+8,W-10)}" y="${h+17}" text-anchor="middle">${v}</text>`).join('')+[30,45,60,70,78,85,90,95,100].filter(inY).map(v=>`<line y1="${py(v)}" y2="${py(v)}" x1="${L}" x2="${L+w}" class="${v===78?'cut':''}"/><text x="${L-5}" y="${clamp(py(v)+4,12,2+h)}" text-anchor="end">${v}</text>`).join('');
+ qW=W;el.style.height=H+'px';
+ el.innerHTML=`<svg width="${W}" height="${H}" aria-hidden="true">${z?`<rect x="${L}" y="2" width="${w}" height="${h}" class="q-${qZoom}"/>`:Object.entries(QUAD).map(([k,q])=>`<rect x="${q[1]?mx:L}" y="${q[2]?2:my}" width="${w/2}" height="${h/2}" class="q-${k}"/>`).join('')}${tk}<g class="qd">${dots}</g><text x="${L+w/2}" y="${H-2}" text-anchor="middle" class="ax">Student life score →</text><text transform="translate(9 ${2+h/2}) rotate(-90)" text-anchor="middle" class="ax">Academics score →</text></svg>${N.sort((a,b)=>b.s.S.academics-a.s.S.academics).map(({s,x,y})=>`<button type="button" class="ql${edgeCase(s)?' edge':''}${s.id===qPick?' on':''}" data-id="${s.id}" style="left:${(x-R).toFixed(1)}px;top:${(y-R).toFixed(1)}px;width:${2*R}px;height:${2*R}px" aria-label="${esc(nm(s))}: academics ${s.S.academics}, student life ${s.S.campus}"><img alt="" src="${logo(s)}" onerror="this.replaceWith('${esc(nm(s)).replace(/^(The )?(University|College) of (the )?/,'').replace(/&.*?;/g,'')[0]}')"></button>`).join('')}<div id="qtip" hidden></div>`;
+ $('#qback').hidden=!z;
+ app.querySelectorAll('[data-z]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.z===qZoom));
+ $('#qnote').textContent=!z?`Every elite college has a logo, and so do the ${near.length} others that come closest. Small dots are the rest: search to see any of them.`:qZoom==='neither'?`Logos show the ${near.length} colleges that come closest to elite. Small dots are the rest: search to see any of them.`:`All ${n0(pool.length)} colleges in this section have a logo.`;
+ const tip=$('#qtip');
+ const open=n=>{const s=n.s,q=quadOf(s);tip.innerHTML=`<b>${esc(nm(s))}</b><span class="v ${q==='neither'?'ungraded':q}">${QUAD[q][0]}</span>Academics <b>${s.S.academics}</b> · ${qRank.a(s.S.academics)}<br>Student life <b>${s.S.campus}</b> · ${qRank.c(s.S.campus)}<br><a href="#school/${s.id}">Open report card</a>`;tip.hidden=false;
+  const tw=tip.offsetWidth,th=tip.offsetHeight;tip.style.left=clamp(n.x-tw/2,0,W-tw)+'px';tip.style.top=(n.y-R-th-4>=0?n.y-R-th-4:n.y+R+4)+'px';
+  el.querySelectorAll('.ql.on').forEach(b=>b.classList.remove('on'));el.querySelector(`[data-id="${s.id}"]`).classList.add('on')};
+ el.querySelectorAll('.ql').forEach(b=>{const n=N.find(x=>x.s.id===+b.dataset.id);b.onclick=()=>open(n);b.onpointerenter=e=>{if(e.pointerType==='mouse')open(n)}});
+ el.onclick=e=>{if(!e.target.closest('.ql,#qtip')){tip.hidden=true;el.querySelectorAll('.ql.on').forEach(b=>b.classList.remove('on'))}};
+ el.onkeydown=e=>{if(e.key==='Escape')tip.hidden=true};
+ if(pk){const n=N.find(x=>x.s===pk);if(n)open(n)}
+}
+addEventListener('resize',()=>{const el=$('#quad');if(el&&el.clientWidth!==qW)drawQuad()});
 function route(){
  const [v,id]=(location.hash.slice(1)||'list').split('/');
- const cur=['school','grades','map','state','compare'].includes(v)?v:'list';
+ const cur=['school','grades','map','state','compare','chart'].includes(v)?v:'list';
  document.title='College Report Card';
  if(last==='list')listY=window.lastY||0;
  document.querySelectorAll('nav a').forEach(a=>{const h=a.getAttribute('href').slice(1);a.setAttribute('aria-current',h===cur||(cur==='state'&&h==='map')?'page':'false')});
- cur==='school'?school(id):cur==='grades'?grades():cur==='map'?mapPage():cur==='state'?statePage(id):cur==='compare'?compare(id):list();
+ cur==='school'?school(id):cur==='grades'?grades():cur==='map'?mapPage():cur==='state'?statePage(id):cur==='compare'?compare(id):cur==='chart'?chartPage():list();
  scrollTo(0,cur==='list'&&last==='school'?listY:0);
  if(last)app.focus({preventScroll:true});
  last=cur;
 }
 addEventListener('scroll',()=>{if(last==='list'&&/^(#list.*)?$/.test(location.hash))window.lastY=scrollY},{passive:true});
 Promise.all(['data/colleges.json?v=5','data/backtest.json?v=5'].map(u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}))).then(([d,b])=>{
- D=d.schools;HS=d.hs;BT=b;D.forEach(s=>{s.G=s.G||{};s.hay=[s.name,nm(s),...(s.alias||[]),s.city].join(' ').toLowerCase()});
+ D=d.schools;HS=d.hs;BT=b;D.forEach(s=>{s.G=s.G||{};s.hay=[s.name,nm(s),...(s.alias||[]),s.name.startsWith('Pennsylvania State University-Main')?'Penn State':'',s.city].join(' ').toLowerCase()});
  addEventListener('hashchange',route);route();
 }).catch(()=>app.innerHTML='<p>The college data could not load. Refresh the page to try again.</p>');
