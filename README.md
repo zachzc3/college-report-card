@@ -15,7 +15,7 @@ Plain HTML, CSS and JavaScript. Preview: `python -m http.server` in this folder.
 
 `python scripts/sports.py` rewrites `scripts/sports.json` (needs `openpyxl` and the `cfb-cross-era-sim` repo beside this one). Run it before `build.py` when sports data changes.
 
-`scripts/newer.json` holds newer application counts and admit rates that colleges announced themselves, each with a source. They are shown on the report card but not graded, because grades compare every college on the same year.
+`scripts/newer.json` holds newer application counts and admit rates that colleges announced themselves, each with a source. They are shown on the report card but not graded, because grades compare every college on the same year. As of December 22, 2026 it covers 87 of the 122 colleges with an elite label, checked against each college's own page. `about` marks a rounded count, and `note` marks one that isn't comparable with the federal figure, so no change is shown.
 
 `scripts/announced.json` is the hand-kept list of announced closures and mergers, each with a source. It is not complete.
 Weights, cutoffs and labels are at the top of `build.py` and in `category()`; keep the "How grading works" page in step with them.

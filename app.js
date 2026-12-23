@@ -85,6 +85,14 @@ function subjects(s){
  ['supply','Future students',`High school graduates in its students' home states: ${chg(s.outlook)} from 2025 to 2035`],
  ['size','Size',`About ${n0(s.fte)} full-time-equivalent students`]].map(([k,t,d])=>`<div class="subj"><span class="g">${miss(k)}</span><div><b>${t}</b><span>${d}</span></div></div>`).join('');
 }
+// Figures a college announced itself. Some give only a rounded count, or no admit rate.
+function newerLine(s){
+  const w=s.newer;if(!w)return '';
+  const g=w.apps&&s.apps&&!w.note?w.apps/s.apps-1:null;
+  const since=g==null?'':Math.abs(g)<.005?' (about the same as 2024)':` (${w.about?'about ':''}${chg(g)} since 2024)`;
+  const parts=[w.apps?`${w.about?w.about+' ':''}${n0(w.apps)} applicants${since}`:'',w.admit?`${pct(w.admit)} admitted`:''].filter(Boolean).join(', ');
+  return `<p><b>Newer, from the college:</b> fall ${w.fall}: ${parts}. ${w.note?esc(w.note)+' ':''}<a href="${esc(w.url)}" rel="noopener">Source</a></p><p class="note">The boxes above and the grades use fall 2024 admissions, so every college is compared on the same year. Colleges may count applications a little differently from the federal figures, so treat the change as approximate.</p>`;
+}
 function school(id){
  const s=D.find(x=>x.id===+id);
  if(!s){app.innerHTML='<h1>College not found</h1><p><a href="#list">See all colleges</a></p>';return}
@@ -95,7 +103,7 @@ function school(id){
  app.innerHTML=`<a class="back" href="#list">← All colleges</a>
  <section class="card"><div class="head"><img alt="" src="https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(s.web.split('/')[0])}" onerror="this.remove()"><div><h1>${esc(nm(s))}</h1><p>${esc(s.city)}, <a href="#state/${s.st}">${STATES[s.st]}</a> · ${s.pub?'Public':'Private nonprofit'}${s.hbcu?' · HBCU':''} · <a href="https://${esc(s.web)}" rel="noopener">${esc(s.web.split('/')[0])}</a></p></div></div>
  <p class="verdict"><span class="v ${s.cat}">${CAT[s.cat][0]}</span>${s.gone?esc(s.gone.note)+(s.gone.url?` <a href="${esc(s.gone.url)}" rel="noopener">Source</a>`:''):CAT[s.cat][1]}${s.S.overall!=null?` Outlook score: <b>${s.S.overall} of 100</b> (${s.G.overall}).`:''}</p>${s.branch?'<p class="note">This is a branch campus. Its money is counted with the main campus, so its outlook uses only demand, future students and size.</p>':''}<p><button id="cmp"></button></p></section>
- <section class="card"><dl>${tile('Endowment',usd(s.endow),s.endowPer!=null?usd(s.endowPer)+' per student':s.branch?'Held by the main campus':s.federal?'Federally funded':'Not reported')}${tile('Undergraduates',n0(s.ug),`${n0(s.total)} with graduate students`)}${tile('Applicants',n0(s.apps),s.apps!=null?`${chg(s.appsChange)} since 2018`:'Open admission or not reported')}${tile('Admitted',pct(s.admit),s.yield!=null?`${pct(s.yield)} of those enroll`:'')}${tile('Graduate in 6 years',pct(s.grad),s.pellGrad!=null?`${pct(s.pellGrad)} of Pell students`:'')}${tile('Typical earnings',usd(s.earn),'10 years after starting')}</dl>${s.newer?`<p><b>Newer, from the college:</b> ${n0(s.newer.apps)} applicants for fall ${s.newer.fall} (${chg(s.newer.apps/s.apps-1)} since 2024), ${pct(s.newer.admit)} admitted. <a href="${esc(s.newer.url)}" rel="noopener">Source</a></p><p class="note">The boxes above and the grades use fall 2024 admissions, so every college is compared on the same year.</p>`:''}</section>
+ <section class="card"><dl>${tile('Endowment',usd(s.endow),s.endowPer!=null?usd(s.endowPer)+' per student':s.branch?'Held by the main campus':s.federal?'Federally funded':'Not reported')}${tile('Undergraduates',n0(s.ug),`${n0(s.total)} with graduate students`)}${tile('Applicants',n0(s.apps),s.apps!=null?`${chg(s.appsChange)} since 2018`:'Open admission or not reported')}${tile('Admitted',pct(s.admit),s.yield!=null?`${pct(s.yield)} of those enroll`:'')}${tile('Graduate in 6 years',pct(s.grad),s.pellGrad!=null?`${pct(s.pellGrad)} of Pell students`:'')}${tile('Typical earnings',usd(s.earn),'10 years after starting')}</dl>${newerLine(s)}</section>
  <div class="two"><section class="card"><h2>Grades</h2>${subjects(s)}<p class="note">Graded on a curve against every college here. <a href="#grades">How grading works</a></p></section>
  <section class="card"><h2>What helps and what hurts</h2><h3>Helps</h3>${up.length?`<ul class="pm">${up.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<p>Nothing stands out.</p>'}<h3>Hurts</h3>${dn.length?`<ul class="pm">${dn.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<p>Nothing stands out.</p>'}
  <h3>Undergraduates each fall</h3><div class="cols">${hist.map(([y,v])=>`<div><b>${n0(v)}</b><i style="height:${Math.max(1,105*v/hm)}px"></i>${y}</div>`).join('')}</div></section></div>
