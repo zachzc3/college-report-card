@@ -3,7 +3,7 @@
 python scripts/build.py            build the site data
 python scripts/build.py --check    grade every school on 2018 data only, then see who closed
 """
-import io, json, math, re, subprocess, sys, zipfile
+import io, json, math, re, statistics, subprocess, sys, zipfile
 from pathlib import Path
 import polars as pl
 
@@ -279,6 +279,57 @@ def add_money(d, years, u, fte):
     d["tuitionDep"] = div(f[3], f[2])
 
 
+def absorbed(ef):
+    """{unitid: [older IDs merged into it since 2018]}, from the NEWID column of each year's directory. A campus still reporting its own students in 2024 is left out."""
+    to = {"260901": "489779"}  # Purdue Global's main online campus changed ID without a NEWID
+    for y in range(2018, 2025):
+        for u, r in table(f"HD{y}", ["NEWID"]).items():
+            if (r["NEWID"] or "-2") not in ("-1", "-2", u):
+                to[u] = r["NEWID"]
+    out = {}
+    for u in to:
+        t, seen = to[u], {u}
+        while t in to and t not in seen:
+            seen.add(t)
+            t = to[t]
+        if t != u and not level(ef, u, "2"):
+            out.setdefault(t, []).append(u)
+    return out
+
+
+SPLIT = "151111"
+SHIFT = {SPLIT: "Indiana University–Purdue University Indianapolis split in two in 2024, so 2018 can’t be compared fairly.",
+         "243780": "In 2024 Purdue took over part of the split Indianapolis campus, which adds to its growth here."}
+CPI = 314.175 / 251.989  # consumer prices, June 2018 to June 2024 (BLS CUUR0000SA0)
+TREND = {"ug": 40, "apps": 20, "yield": 20, "tuit": 20}
+RISING, FALLING = 65, 35
+
+
+def trends(out):
+    """Rising or falling since 2018: each change is ranked among all colleges (0 to 100), then averaged. Never graded."""
+    import bisect
+    moves = {}
+    for s in out:
+        w = s["was"] or {}
+        moves[s["id"]] = {"ug": s["ugChange"], "apps": s["appsChange"], "yield": s["yield"] - w["yield"] if s["yield"] is not None and w.get("yield") is not None else None,
+                          "tuit": change(s["tuitNow"], w.get("tuit"), 1e6)}
+    ranks = {k: sorted(m[k] for m in moves.values() if m[k] is not None) for k in TREND}
+    for s in out:
+        m = moves[s["id"]]
+        s.pop("tuitNow")
+        if str(s["id"]) == SPLIT or m["ug"] is None or min(s["ug"], s["hist"][1]) < 300:
+            continue
+        pct = {k: 100 * (bisect.bisect_left(ranks[k], v) + bisect.bisect_right(ranks[k], v)) / 2 / len(ranks[k]) for k, v in m.items() if v is not None}
+        v = blend([(pct.get(k), w) for k, w in TREND.items()], .6)
+        if v is None:
+            continue
+        s["trend"] = round(v)
+        if m["tuit"] is not None:
+            s["tuitChange"] = m["tuit"]
+        s["dir"] = 1 if s["trend"] >= RISING and m["ug"] > 0 else -1 if s["trend"] <= FALLING and m["ug"] < 0 else 0
+    return moves
+
+
 def eligible(h):
     return h["ICLEVEL"] == "1" and h["CONTROL"] in "12" and h["UGOFFER"] == "1" and h["DEGGRANT"] == "1" and h["STABBR"] in FIPS.values() and h["INSTCAT"] == "2"
 
@@ -336,8 +387,8 @@ def build():
     ef, ef18, ef13, ef23 = (enrollment(f"EF{y}A") for y in (2024, 2018, 2013, 2023))
     homes = home_states("EF2024C")
     adm = table("ADM2024", ["APPLCN", "ADMSSN", "ENRLT", "SATVR50", "SATMT50"])
-    adm18 = table("ADM2018", ["APPLCN"])
-    years = {y: table(f"ADM{y}", ["APPLCN"]) for y in range(2018, 2025)}
+    years = {y: table(f"ADM{y}", ["APPLCN", "ADMSSN", "ENRLT"]) for y in range(2018, 2025)}
+    fin18, merged = finance("F1718_F1A", "F1718_F2"), absorbed(ef)
     sports = json.loads((ROOT / "scripts" / "sports.json").read_text())
     newer = {s.pop("id"): s for s in json.loads((ROOT / "scripts" / "newer.json").read_text(encoding="utf8"))}
     greek = json.loads((ROOT / "scripts" / "greek.json").read_text())
@@ -362,6 +413,7 @@ def build():
         if r["PRCH_F"] == "2" and r["IDX_F"] in covered:
             covered[r["IDX_F"]] += fte.get(u, 0)
 
+    NAME = {u: r["INSTNM"] for y in range(2018, 2025) for u, r in table(f"HD{y}", ["INSTNM"]).items()}
     out, races = [], ["EFWHITT", "EFHISPT", "EFBKAAT", "EFASIAT", "EF2MORT", "EFAIANT", "EFNHPIT", "EFNRALT", "EFUNKNT"]
     for u, h in hd.items():
         ug, first = level(ef, u, "2"), level(ef, u, "4")
@@ -375,9 +427,23 @@ def build():
         me = next(k for k, v in FIPS.items() if v == st)
         sat = [num(a, "SATVR50"), num(a, "SATMT50")]
         pc = lambda t, k: div(num(t.get(u), k), 100)
+        olds = merged.get(u, [])
+        group = [u] + olds
+
+        def then(t, lev="2"):
+            """Undergraduates that fall, counting campuses that have merged in since."""
+            v = [level(t, x, lev) for x in group]
+            return sum(x or 0 for x in v) or None
+
+        def admits(y, col):
+            """Same for admissions, adding up the campuses that reported any."""
+            v = [x for x in (num(years[y].get(x), col) for x in group) if x is not None]
+            return sum(v) if v else None
+
+        a18, d18, e18 = (admits(2018, k) for k in ("APPLCN", "ADMSSN", "ENRLT"))
         d = dict(
             fte=fte.get(u) or None, ug=ug, total=level(ef, u, "1"), first=first,
-            ugChange=change(ug, level(ef18, u, "2"), 50), apps=apps, appsChange=change(apps, num(adm18.get(u), "APPLCN"), 50),
+            ugChange=change(ug, then(ef18), 50), apps=apps, appsChange=change(apps, a18, 50),
             admit=div(admitted, apps), sat=sum(sat) if None not in sat else None,
             grad=pc(gr, "GBA6RTT"), pellGrad=pc(gr, "PGBA6RT"), retention=pc(efd, "RET_PCF"), ratio=num(efd.get(u), "STUFACR"),
             earn=num(sc.get(u), "MD_EARN_WNE_P10"), debt=num(sc.get(u), "GRAD_DEBT_MDN"),
@@ -394,7 +460,7 @@ def build():
             netLow=num(cost2.get(u), "NPT412" if h["CONTROL"] == "2" else "NPIS412"),
             netHigh=num(cost2.get(u), "NPT452" if h["CONTROL"] == "2" else "NPIS452"),
         )
-        d["appHist"] = [num(years[y].get(u), "APPLCN") for y in years]
+        d["appHist"] = [admits(y, "APPLCN") for y in years]
         d["appsYoy"] = (d["appHist"][6] / d["appHist"][3]) ** (1 / 3) - 1 if d["appHist"][6] and (d["appHist"][3] or 0) >= 50 else None  # 2021 to 2024
         us = {FIPS[k]: v for k, v in ho.items() if k in FIPS}
         d["beyond"] = 1 - sum(v for s, v in us.items() if REGION[s] == REGION[st]) / sum(us.values()) if sum(us.values()) >= 10 else None
@@ -429,6 +495,12 @@ def build():
         if partial:
             for k in ("margin", "opMargin", "opRev", "opExp", "tuitRev", "auxRev", "ltDebt", "debtRatio", "tuitionDep"):
                 d.pop(k, None)
+        own = not branch and not partial and not federal
+        t18 = [fin18[x][3] for x in group if x in fin18 and fin18[x][3] is not None] if own else []
+        d["tuitNow"] = fin[0][u][3] if own and u in fin[0] else None
+        d["was"] = {k: v for k, v in (("apps", a18), ("admit", div(d18, a18)), ("yield", div(e18, d18)), ("tuit", round(sum(t18) * CPI) if t18 else None)) if v is not None}
+        d["joined"] = [NAME.get(x, x) for x in olds if (level(ef18, x, "2") or 0) >= 100]
+        d["shift"] = SHIFT.get(u)
         money, demand, supply, size, res = grade(d)
         # A campus without full books of its own can't be given an honest overall grade.
         if branch or partial:
@@ -442,7 +514,7 @@ def build():
             city=h["CITY"], st=st, pub=int(h["CONTROL"] == "1"), hbcu=int(h["HBCU"] == "1"),
             lat=round(float(h["LATITUDE"]), 3), lon=round(float(h["LONGITUD"]), 3), web=re.sub(r"^https?://|/$", "", h["WEBADDR"] or ""),
             branch=int(branch), partial=int(partial), federal=int(federal), online=int(online), nofed=int(nofed), gone=gone and {k: v for k, v in gone.items() if k in ("note", "url")},
-            hist=[level(x, u, "2") for x in (ef13, ef18, ef23, ef)],
+            hist=[then(x) for x in (ef13, ef18, ef23, ef)],
             race=[int(level(ef, u, "2", k) or 0) for k in races],
             homes=sorted(([FIPS[k], v] for k, v in ho.items() if k in FIPS), key=lambda x: -x[1]),
             homeKnown=known, **d, S=dict(academics=academics(d) if ug >= 300 else None, campus=campus(d) if ug >= 300 and not online else None, money=money, demand=demand, supply=supply, size=size, overall=res)))
@@ -457,16 +529,20 @@ def build():
             if v is not None:
                 p = (bisect.bisect_left(vals, v) + bisect.bisect_right(vals, v)) / 2 / len(vals)
                 s.setdefault("G", {})[k] = next(g for c, g in cuts if p >= c)
+    moves = trends(out)
     for s in out:
+        for k in ("admit", "yield"):
+            if k in s["was"]:
+                s["was"][k] = round(s["was"][k], 4)
         s["cat"] = category(s)
         s["S"] = {k: None if v is None else round(v) for k, v in s["S"].items()}
         for k, v in list(s.items()):
             if isinstance(v, float) and k not in ("lat", "lon"):
                 s[k] = round(v, 4) if abs(v) < 20 else round(v)
-            if s[k] is None or s[k] == []:
+            if s[k] is None or s[k] == [] or s[k] == {}:
                 del s[k]
     out.sort(key=lambda s: s["name"])
-    (ROOT / "data" / "colleges.json").write_text(json.dumps({"hs": hs, "majors": {c: cips[c] for c in sorted({m[0] for s in out for m in s.get("majors", [])})}, "schools": out}, separators=(",", ":"), ensure_ascii=False), encoding="utf8")
+    (ROOT / "data" / "colleges.json").write_text(json.dumps({"hs": hs, "typical": {k: round(statistics.median(m[k] for m in moves.values() if m[k] is not None), 4) for k in TREND}, "majors": {c: cips[c] for c in sorted({m[0] for s in out for m in s.get("majors", [])})}, "schools": out}, separators=(",", ":"), ensure_ascii=False), encoding="utf8")
     report(out)
 
 
