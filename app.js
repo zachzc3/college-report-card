@@ -221,7 +221,7 @@ function list(){
  <p class="lede">The number of U.S. high school graduates is projected to peak around 2025 and fall about 13% by 2041. These report cards grade ${n0(D.length)} four-year colleges on how well they can take it — and let you stress-test U.S. and international attendance shocks.</p>
  ${scenBox(rows,false)}
  <div class="cats" role="group" aria-label="Filter by label"></div>
- <div class="filters"><input type="search" id="q" placeholder="Search a college or city" aria-label="Search a college or city" value="${esc(F.q)}">
+ <div class="filters"><input type="search" id="q" placeholder="College or city" aria-label="Search a college or city" value="${esc(F.q)}">
  <select id="st" aria-label="State"><option value="">All states</option>${Object.entries(STATES).map(([k,v])=>`<option value="${k}" ${F.st===k?'selected':''}>${v}</option>`).join('')}</select>
  <select id="pub" aria-label="Public or private"><option value="">Public and private</option><option value="1" ${F.pub==='1'?'selected':''}>Public</option><option value="0" ${F.pub==='0'?'selected':''}>Private nonprofit</option></select>
  <select id="sort" aria-label="Sort">${Object.entries(SORT).map(([k,v])=>`<option value="${k}" ${F.sort===k?'selected':''}>${v[0]}</option>`).join('')}</select></div>

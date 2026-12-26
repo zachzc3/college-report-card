@@ -136,3 +136,7 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.45rem .
 .sim{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.6rem}.sim li{border-top:1px solid var(--line);min-width:0}.sim a{display:flex;gap:.8rem;padding:.7rem 0;height:100%;color:inherit;text-decoration:none}.sim a:hover strong{text-decoration:underline}.sim img{flex:none;width:36px;height:36px;object-fit:contain;background:#fff;border-radius:4px;padding:3px}.sim span{min-width:0}.sim strong{display:block;line-height:1.3;color:var(--accent);overflow-wrap:anywhere}.sim small{display:block;font-size:.88rem;line-height:1.45;color:var(--soft)}.sim small.v{font-weight:700}
 .sim .v.both,.sim .v.academics,.sim .v.campus{color:var(--blue)}.sim .v.solid{color:var(--good)}.sim .v.watch{color:var(--warn)}.sim .v.trouble,.sim .v.closing{color:var(--bad)}
 @media(max-width:760px){.sim{grid-template-columns:minmax(0,1fr)}}
+
+@media(max-width:359px){.st{font-size:.9rem}.st th{font-size:.78rem}}
+/* iPhones zoom the page when a field under 16px gets focus */
+@media(pointer:coarse){input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=button],[type=submit]),select,textarea{font-size:16px!important}}
